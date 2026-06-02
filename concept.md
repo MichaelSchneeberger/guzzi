@@ -128,22 +128,29 @@ stream.run()
 
 ## Continuation Certificate
 
-### Problem: Observable execution stops silently
+### The Problem: Silent Stream Stalls (Continuation Leaks)
 
-The Observable pattern uses a continuation passing style to propagate items.
-In a simple scenario, an observer either:
+Guzzi uses a **Continuation Passing Style (CPS)** to propagate items. Every operator is responsible for "continuing" the execution by calling the next observer or scheduling a future task. 
 
- * calls the `notify` method of the downstream observer, or
- * schedules a task on a scheduler, which calls the `notify` method of the downstream observer
+In complex scenarios—such as dynamic re-subscription, backpressure handling, or multi-cast branching—it is easy to introduce a logic branch where a continuation is accidentally **dropped**. 
 
-In a more elaborate scenario, an observerble may:
+When a continuation is leaked:
+- **Silent Failure**: The stream stops moving, but no exception is raised.
+- **Empty Event Loops**: The scheduler remains alive, but has no tasks left to process.
+- **Undebuggable State**: From the outside, the application appears "frozen" but healthy, making it nearly impossible to identify which operator in a deep pipeline failed to propagate the signal.
 
- * call multiple the `notify` method of multiple downstream observers,
- * further downstream observers are subscribed after the observable bas been started
- * upstream observables must be requested for further items when backpressuring is involved
+This is effectively a "logic leak" similar to a memory leak, where the chain of causality is severed without warning.
 
-The continuations that an observer must call can depend on an internal state.
+### The Solution: Continuation Certificate
 
-Such scenarios introduces bugs where a continuation is not called by mistake.
-This silently stops the propagation of items in the observable stream.
-The schedulers are still active, but their eventloops are empty, being equivalent to an infinite while loop.
+The concept of a continuation certificate is build around two mechanisms:
+* Scheduling a task on a scheduler returns a continuation certificate
+* A task is a function that returns a continuation certificate
+
+The consequence of these mechansims is that the only way to end a task (as it needs to return a continuation certificate) is by either returing a continuation certificate from a previous scheduled task or scheduling a new task.
+
+To avoid silent failures, one continuation certificate is kept in quaratine when executing an observable, resulting in a system that is one continuation certificate short, and only give it back when the observable completed.
+
+
+
+
