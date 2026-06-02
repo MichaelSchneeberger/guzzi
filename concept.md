@@ -93,29 +93,57 @@ Guzzi proposes a dedicated Trampoline whose first task traverses the observable 
 
 ## Lambda Trace
 
-### The Problem: The Traceback is uninformative
+### The Problem: Opaque Stack Traces
 
-The traceback prints the stack of function calls that lead to the raised `Exception`, helping the developper to fix the issue.
-However, when using lambda object, the traceback points to the execution of the lambda object and not to the execution of the function that creates or links the lambda object.
-In the following example, the lambda object `divide_five_by` raises an `Exception` when applied with 0.
-It is supplied to the `map` operator of an `Observable` object emitting a single item 0.
-Therefore, the execution of the resulting `Observable` object is raising an `Exception`.
-However, the traceback does not point to where `divide_five_by` is wrongly applied to an `Observable` object emitting 0, but to the line of code that runs the resulting `Observable` object.
+In reactive programming, there is a sharp divide between **Composition Time** (when the stream is defined) and **Execution Time** (when data flows).
+Standard Python tracebacks only capture the execution stack, which is often uninformative for debugging.
 
-``` python
-# raises Exception when applied with 0
-divide_five_by = lambda v: ...
+When an exception occurs inside an operator (like `map` or `filter`), the traceback points to the line where the stream was **run** (e.g., `.subscribe()` or `.run()`), or deep inside the library's internal machinery.
+It fails to show the line of code where the operator was actually **added** to the chain.
 
-# The problem is here
-s = rx.just(0).map(divide_five_by)
+```python
+# 1. Definition: The logic error is introduced here
+divide_five_by = lambda v: 5 / v
+stream = guzzi.just(0).map(divide_five_by)
 
-# However, the exception is raised here
-s.run()
+# ... much later or in a different module ...
+
+# 2. Execution: The traceback will point here, not to the .map() call above.
+stream.run() 
 ```
 
-### The Solution: A custom Traceback includes multiple Lambda Traces
+This "context loss" makes it extremely difficult to track down which specific part of a complex pipeline injected the faulty logic, especially when streams are composed across asynchronous boundaries.
 
+### The Solution: Lambda Trace (Composition Tracking)
 
+A custom traceback is introduced that contains not only contains the stack that points to the line of the code that raised an exception, but also additional stacks (called lambda stacks) that point to the operator.
+This lambda stack extended traceback is send to the logger in case an exception is raised in divide_five_by.
 
+```python
+# when calling the map operator, the current stack is persisted in the observable
+stream = guzzi.just(0).map(divide_five_by)
 
-## Continuation Certificate-
+stream.run() 
+```
+
+## Continuation Certificate
+
+### Problem: Observable execution stops silently
+
+The Observable pattern uses a continuation passing style to propagate items.
+In a simple scenario, an observer either:
+
+ * calls the `notify` method of the downstream observer, or
+ * schedules a task on a scheduler, which calls the `notify` method of the downstream observer
+
+In a more elaborate scenario, an observerble may:
+
+ * call multiple the `notify` method of multiple downstream observers,
+ * further downstream observers are subscribed after the observable bas been started
+ * upstream observables must be requested for further items when backpressuring is involved
+
+The continuations that an observer must call can depend on an internal state.
+
+Such scenarios introduces bugs where a continuation is not called by mistake.
+This silently stops the propagation of items in the observable stream.
+The schedulers are still active, but their eventloops are empty, being equivalent to an infinite while loop.
