@@ -59,6 +59,18 @@ The return value of the `subscribe` method include:
 * **Referential Transparency**: Observables become pure blueprints that can be shared, reused, and composed without side effects impacting their definition.
 * **Thread Safety**: By passing state explicitly, we avoid hidden shared state between concurrent executions of the same observable tree.
 
+The state that is passed through the Observable tree is composed of different Mixins like the `ShareObservableStateMixin`:
+
+```
+@dataclass
+class ShareObservableStateMixin(ABC):
+    @property
+    @abstractmethod
+    def share_connections(self) -> dict[Observable, Observer]: ...
+```
+
+The concrete State class inherits from these Mixin classes and implements the abstract methods.
+
 
 ## Synchronize Item Emissions
 
@@ -91,6 +103,41 @@ What happened?
 
 Guzzi proposes a dedicated Trampoline whose first task traverses the observable tree through `subscribe` call. The subsequent tasks then initiate the emmision of the items. For example, the `just` source schedules a task on the dedicated Trampoline that will emit the item "3".
 
+This trampoline is integrated into the State object and propagated through the entire Observable tree.
+
+```python
+class BaseStateMixin(ABC):
+    @property
+    @abstractmethod
+    def p_item_scheduler(self) -> LoopLikeScheduler:
+        """
+        schedule emition of items on dedicated trampoline
+        to ensure that no items are emitted before subscription terminated
+        """
+
+    @abstractmethod
+    def update_item_scheduler(self, scheduler: LoopLikeScheduler) -> Self: ...
+```
+
+##  Asynchronous share operator
+
+The share observable allows multiple downstream observers to subscribe to the same upstream observable.
+To ensure no items are missed, all downstream observers must be subscribing on the first task of the dedicated Trampoline.
+However, there are use cases where a subscription to a share operator must happen at different point in time.
+Therefore, Guzzi introduces two kind of share operators:
+
+* synchronous share - The subscribe method of the synchronous share operator can only be called during the first task of the dedicated scheduler.
+* asynchronous share - The subscribe method of the asynchronous share operator can be called any time after the first subscription.
+
+```python
+subject = guzzi.AsyncSubject()
+
+source = create_source(subject).async_share()
+
+guzzi.run(source)
+```
+
+
 ## Lambda Trace
 
 ### The Problem: Opaque Stack Traces
@@ -120,11 +167,13 @@ A custom traceback is introduced that contains not only contains the stack that 
 This lambda stack extended traceback is send to the logger in case an exception is raised in divide_five_by.
 
 ```python
-# when calling the map operator, the current stack is persisted in the observable
+# When calling the map operator, the frame stack - that is involved when `map` is called - is persisted in the observable
 stream = guzzi.just(0).map(divide_five_by)
 
+# The traceback together with the persisted frame stack is logged to a dedicated logger
 stream.run() 
 ```
+
 
 ## Continuation Certificate
 
@@ -137,20 +186,81 @@ In complex scenarios—such as dynamic re-subscription, backpressure handling, o
 When a continuation is leaked:
 - **Silent Failure**: The stream stops moving, but no exception is raised.
 - **Empty Event Loops**: The scheduler remains alive, but has no tasks left to process.
-- **Undebuggable State**: From the outside, the application appears "frozen" but healthy, making it nearly impossible to identify which operator in a deep pipeline failed to propagate the signal.
+- **Undebuggable State**: From the outside, the application appears "frozen" but healthy, making it difficult to identify which operator in a deep pipeline failed to propagate the signal.
 
 This is effectively a "logic leak" similar to a memory leak, where the chain of causality is severed without warning.
 
+Furthermore, even when using a well tested rx library, continuation leak occurs through the horizontal composition of official with custom rx components.
+
 ### The Solution: Continuation Certificate
 
-The concept of a continuation certificate is build around two mechanisms:
-* Scheduling a task on a scheduler returns a continuation certificate
-* A task is a function that returns a continuation certificate
+Guzzi introduces a **Continuation Certificate** to enforce the "conversation of continuity", ensuring there is at least one active taks - either scheduled on a scheduler or currently executed - at all times.
 
-The consequence of these mechansims is that the only way to end a task (as it needs to return a continuation certificate) is by either returing a continuation certificate from a previous scheduled task or scheduling a new task.
+This concept is build around two mechanisms:
 
-To avoid silent failures, one continuation certificate is kept in quaratine when executing an observable, resulting in a system that is one continuation certificate short, and only give it back when the observable completed.
+* A continuation certificate is obtained when a task is scheduled on a scheduler
+* Every task (a function) must return a continuation certificate when called.
+
+The only way to end a task is to either schedule a follow-up task or return an existing certificate from a prevously scheduled task.
+
+``` python
+def add_three(num=num):
+    n_num = num + 3
+
+    # A task must return a continuation certificate, which is obtained by scheduling the next task.
+    c = scheduler.schedule(next_task)
+    return c
+
+task = guzzi.create_task(add_three)
+```
+If a task fails to return a valid continuation certificate, a exception is raised.
+
+A continuation certificate can only be used (or consumed) once.
+
+``` python
+c = scheduler.schedule(task)
+
+c.consume()
+# Raises an excepted as the certificate has already been consumed
+c.consume()
+
+```
 
 
+#### Quaratine
 
+To detect silent stalls, Guzzi keeps exactly one certificate in **quarantine** during the lifecycle of an `Observable` execution. The system is intentionally "one certificate short" while active. This certificate is only released when the  `Observable` completes or errors.
+
+#### Virtual Count
+
+Multiple continuation certificates can be merged into one continuation certificate.
+To ensure preservation of these certificates, a counter `virtual_count` is maintained wihtin the certificate that counts the virtual multiplicity of a certificate.
+
+In the following example, two certificates of virtual counter 1 are merged into a certificate of virtual_count 3.
+
+```
+# c1.virtual_count == 1, c2.virtual_count == 1
+c3 = guzzi_scheduler.merge(c1, c2)
+
+# prints "3"
+print(c3.p_virtual_count())
+
+# c1 and c2 are consumed after the merge, prints "True"
+print(c1.p_is_consumed() and c2.p_is_consumed())
+```
+
+In the following example
+
+```python
+shared = guzzy.just(3).share()
+source = guzzy.zip((shared, shared))
+
+guzzi.run(source)      # returns [(3, 3)]
+```
+
+#### Asynchonous Index
+
+Continuation certificates exist within ordered execution given by `async_index`.
+A certificate from a lower async_index index can be consumed to spawn certificates in higher async_indexs.
+The original certificate can be reproduced from certificates with the same higher async_index_index and virtual_count.
 
