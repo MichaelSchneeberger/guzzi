@@ -71,7 +71,6 @@ class ShareObservableStateMixin(ABC):
 
 The concrete State class inherits from these Mixin classes and implements the abstract methods.
 
-
 ## Synchronize Item Emissions
 
 ### The Problem: Missing Items when subscribing
