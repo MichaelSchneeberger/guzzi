@@ -4,15 +4,13 @@ from logging import Logger
 from threading import Lock
 from typing import override
 
-from guzzi_lambdatrace import capture_lambda_trace, format_lambda_traceback
-from guzzi_lambdatrace.typing import StackSummary
-
+from guzzi_contcert.utils import StackSummary, capture_stack_summary, format_paired_traceback
 from guzzi_contcert.contcert import ContCert
 
 
 @dataclass
 class AtomicContCert(ContCert):
-    stacks: tuple[StackSummary, ...] = field(repr=False)
+    stack: StackSummary = field(repr=False)
     virtual_count: int
     async_index: int
     lock: Lock = field(repr=False)
@@ -29,24 +27,22 @@ class AtomicContCert(ContCert):
         # check virtual_count match
         if virtual_count != self.virtual_count:
             error_msg = f"The provided virtual_count {virtual_count} does not match the certificate virtual count {self.virtual_count}."
-            exception = Exception(error_msg)
-            tb = format_lambda_traceback(
-                self.stacks,
-                exception,
+            tb = format_paired_traceback(
+                msg=error_msg,
+                stack=self.stack,
             )
             lambda_trace_logger.error(tb)
-            raise exception
+            raise Exception(error_msg)
 
         # check async_index match
         if async_index != self.async_index:
             error_msg = f"The provided async_index {async_index} does not match the certificate async_index {self.async_index}."
-            exception = Exception(error_msg)
-            tb = format_lambda_traceback(
-                self.stacks,
-                exception,
+            tb = format_paired_traceback(
+                msg=error_msg,
+                stack=self.stack,
             )
             lambda_trace_logger.error(tb)
-            raise exception
+            raise Exception(error_msg)
 
         with self.lock:
             s_consumed = self.consumed
@@ -54,13 +50,12 @@ class AtomicContCert(ContCert):
 
         if s_consumed:
             error_msg = "The certificate has already been verified."
-            exception = Exception(error_msg)
-            tb = format_lambda_traceback(
-                self.stacks,
-                exception,
+            tb = format_paired_traceback(
+                msg=error_msg,
+                stack=self.stack,
             )
             lambda_trace_logger.error(tb)
-            raise exception
+            raise Exception(error_msg)
 
     """ Implement abstract methods from ContCert """
 
@@ -80,28 +75,22 @@ class AtomicContCert(ContCert):
         return self.consumed
 
 
-def init_atomic_cont_cert(
+def init_atomic_contcert(
     virtual_count: int,
     async_index: int,
-    stacks: tuple[StackSummary, ...],
 ):
     return AtomicContCert(
-        stacks=capture_lambda_trace(
-            name="Continuation Certificate",
-            stacks=stacks,
-        ),
+        stack=capture_stack_summary(),
         virtual_count=virtual_count,
         async_index=async_index,
         lock=Lock(),
         consumed=False,
     )
 
-def init_empty_cert(
+def init_empty_contcert(
     async_index: int,
-    stacks: tuple[StackSummary, ...],
 ):
-    return init_atomic_cont_cert(
+    return init_atomic_contcert(
         virtual_count=0,
         async_index=async_index,
-        stacks=stacks,
     )

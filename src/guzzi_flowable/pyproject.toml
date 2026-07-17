@@ -1,0 +1,25 @@
+[project]
+name = "guzzi-flowable"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "MichaelSchneeberger", email = "michael.schneeb@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "guzzi-lambdatrace",
+    "guzzi-contcert",
+    "guzzi-scheduler",
+    "guzzi-single",
+]
+
+[tool.uv.sources]
+guzzi-lambdatrace = { workspace = true }
+guzzi-contcert = { workspace = true }
+guzzi-scheduler = { workspace = true }
+guzzi-single = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.9.27,<0.10.0"]
+build-backend = "uv_build"

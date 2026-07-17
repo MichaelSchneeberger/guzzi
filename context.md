@@ -1,19 +1,22 @@
-*Guzzi* (like the italian motocycle) is a Python project that implements the reactive observable pattern similar to rxpy. It improves the concept to make it practically more reliable and developper friendly.
+*Guzzi* (named after the Italian motocycle) is a Python project that implements the reactive observable pattern. It builds upon and improves reactive paradigms (such
+ as RxPy) to make execution practically more reliable, deterministic, and developer-friendly.
 
 # Foundations
 
-An observable can be though as a tree, which can be traverse by calling the `subscribe`.
-For example, the `zip` observable traverses its upstream observables by calling the `subscribe` method on each upstream observable.
-A source observable represents the leave of this tree.
-An observable *terminates* if it either completes or errors.
+ An observable can be thought of as a tree structure that is traversed by calling `subscribe`.
+ For example, the `zip` observable traverses its upstream observables by calling `subscribe` on each upstream branch.
+ A source observable represents a leaf in this tree.
+ An observable *terminates* if it either completes or errors.
 
 # Project structure
 
 The project contains three Python packages:
 
-* guzzi_lambdastack - Utilities to record not just the function stack leading to an exception but also stack leading to the creation of the lambda function whose execution raises the exeception.
+* guzzi_do - introduces a function decorator the nests flat_map calls through the yield instruction.
+* guzzi_lambdastack - Utilities to record not just the function stack leading to an exception but also stack leading to the creation of the lambda function whose execution raises the exception.
+* guzzi_contcert - Implements Continuation Certificates to prevent silent pipeline stalls.
 * guzzi_scheduler - The package contains the schedulers, on which the observables run 
-* guzzi_single - A single is like an observable that emit a single item.
+* guzzi_single - A monadic primitive representing a stream that emits exactly one item (similar to a Promise or Future). This framework is used for the `create` operator and for implementing backpressure in flowables.
 * guzzi_observable - The package implements push-based observables.
 * guzzi_flowable - The package implements pull-based observables called `Flowables`.
 * guzzi_multicast - A multicast is like an observable emitting observables that can be shared and merged at different instances. 
@@ -22,8 +25,9 @@ The project contains three Python packages:
 
 ## Monadic do operation
 
-The pyhton package [`do-notation`](https://github.com/MichaelSchneeberger/do-notation) that introduces Haskell-like do-notation using a Python decorator and the yield instructions.
+The python package [`do-notation`](https://github.com/MichaelSchneeberger/do-notation) introduces Haskell-like do-notation in Python based on decorator and the yield instruction.
 It can be used with all Python objects that implement a `flat_map` method.
+Using this package, many examples in this document can be simplified and hence made more readible.
 
 The following example:
 
@@ -55,6 +59,9 @@ def example(init):
 ```
 
 
+
+
+
 # Design Decisions
 
 ## Lambda Trace
@@ -64,7 +71,7 @@ def example(init):
 In reactive programming, there is a sharp divide between **Composition Time** (when the stream is defined) and **Execution Time** (when data flows).
 Standard Python tracebacks only capture the execution stack, which is often uninformative for debugging.
 
-When an exception occurs inside an operator (like `map` or `filter`), the traceback points to the line where the stream was **run**, or deep inside the library's internal machinery.
+When an exception occurs inside an operator (like `flat_map` or `filter`), the traceback points to the line where the stream was **run**, or deep inside the library's internal machinery.
 It fails to show the line of code where the operator was actually **added** to the chain.
 
 ```python
@@ -89,8 +96,13 @@ This lambda stack extended traceback is send to the logger in case an exception 
 # When calling the map operator, the frame stack - that is involved when `map` is called - is persisted in the observable
 stream = guzzi.just(0).map(divide_five_by)
 
-# The traceback together with the persisted frame stack is logged to a dedicated logger
+# The traceback, along with the persisted call stack, is logged to a dedicated logger
 stream.run() 
+```
+
+```
+
+
 ```
 
 
@@ -132,7 +144,7 @@ The arguments of the `subscribe` method are structured as follows:
 * Observer: The observer object implementing the `Observer` interface.
 * SubscribeArgs: All other arguments are summarized into `SubscribeArgs` object. 
 
-The arguments `observers` and `args` traverse the tree from the root down to leave of the Observable tree structure.
+The arguments `observers` and `args` traverse the tree from the root down to leaf of the Observable tree structure.
 
 The return value of the `subscribe` method include:
 
@@ -174,7 +186,7 @@ right = source.first()
 
 r = rx.zip(left, right)
 ```
-The obove code will raise a `rx.internal.exceptions.SequenceContainsNoElementsError: Sequence contains no elements` error.
+The above code will raise a `rx.internal.exceptions.SequenceContainsNoElementsError: Sequence contains no elements` error.
 
 What happened?
 
@@ -211,7 +223,21 @@ A `LoopLikeScheduler` generalizes the concept of a `Trampoline` by only guarante
 
 Furthermore, the scheduler `item_scheduler` is passed together with the item downstream.
 A task executed on `item_scheduler` is like a lightning: It passes an item through the observable stream. 
-If the observable involves backpressure (in this case the observable is called Flowable) the lighting continues backward down to the observable leaves, where new item are scheduled on the `item_scheduler`.
+If the observable involves backpressure (in this case the observable is called Flowable) the lighting continues backward down to the observable leafs, where new item are scheduled on the `item_scheduler`.
+
+### Trampoline
+
+In addition to `item_scheduler`, an additional `trampoline` scheduler is nested on each `item_scheduler` task.
+
+This `trampoline`
+* allows to limit the call stack depth
+* eagerly produce a continuation certificate (that can be used to stop the contiunuation at a specific point in the code) instead of executing the rest of the code first
+by scheduling the continuation code on the `trampoline`.
+
+Scheduling tasks on `trampoline` does not alter the behavior of coordinated item emissions through `item_scheduler`.
+
+
+### Default scheduler
 
 
 ## Create operator based on Singles
@@ -222,7 +248,7 @@ The Single operators `on_next`, `on_next_and_complete`, `on_completed` and `on_e
 
 
 ```python
-import guzzi_sinlge as gs
+import guzzi_single as gs
 import guzzi_observable as go
 
 @do()
@@ -264,11 +290,13 @@ However, when subscribing to an inner observable, the state object's `share_conn
 This way, the same `share` observable is interpretated as a new observable, leading to a new upstream ("upstream" relative to the share observable) subscription.
 
 ```python
-# guzzi.just is subscribed twice, even through it is behind a share() observable
-shared = guzzi.just(1).share()
+import guzzi_observable as go
 
-source = guzzi.zip((shared, guzzi.just(shared).flatten()))
-guzzi.run(source)
+# guzzi.just is subscribed twice, even through it is behind a share() observable
+shared = go.just(1).share()
+
+source = go.zip((shared, guzzi.just(shared).flatten()))
+go.run(source)
 ```
 
 However, it is often desired to subscribe to a "hot" observable, whose subscription was initiated at a previous instance.
@@ -291,7 +319,7 @@ Guzzi acknowledges that different use cases require different timing guarantees.
 
 The operator manages a dynamic list of observers that can grow after the upstream has been started.
 The `init` observable extends the state object with a the dynamic list of observers that subscribed to a specific `HotSubject`.
-The state is then porpagated down the observable tree through the `arg` argument in the `subscribe` method.
+The state is then propagated down the observable tree through the `arg` argument in the `subscribe` method.
 After subscription, `init` removes the dynamic list.
 Hence, the hot subject can only be used inside observables that are located in a child node of the observable tree.
 
@@ -319,7 +347,7 @@ def run_hot_subject(hot_subject):
 @do()
 def init_stream():
     # A hot subject is an observable whose underlying observer is created through the `init` operator,
-    # and propagated down to the leaves of the observable tree.
+    # and propagated down to the leafs of the observable tree.
     # It is created using the `init_hot_subject` function, which returns a guzzi_single.
     # Internally, the hot subject serves as a key to retrieve the corresponding observer from the dictionary within the state.
     # To do so, a unique ID must be attached to the hot subject.
@@ -383,7 +411,7 @@ scheduler = guzzi_scheduler.init_event_loop_scheduler()
 c = scheduler.schedule(task)
 
 c.consume()
-# Raises an excepted as the certificate has already been consumed
+# Raises an exception as the certificate has already been consumed
 c.consume()
 
 ```
@@ -453,10 +481,12 @@ This certificate is obtained from merging the certificates returned when termina
 
 
 ```python
-# The share obserable subscribes to just with virtual_count == 2
-shared = guzzy.just(3).share()
+import guzzi_observable as go
 
-source = guzzy.zip((shared, shared))
+# The share obserable subscribes to just with virtual_count == 2
+shared = go.just(3).share()
+
+source = go.zip((shared, shared))
 
 # subscribe with virtual_count == 1
 guzzi.run(source)      # returns [(3, 3)]
@@ -551,9 +581,9 @@ s2 = mutex.acquire(lambda s: (s+1, s))
 guzzi.run(s1.zip(s2).init(mutex))
 ```
 
-#### Disovery and Assingment
+#### Discovery and Assignment
 
-The two indices `virtual_count` and `asnyc_index` require the correctly setting their values throught the observable tree.
+The two indices `virtual_count` and `async_index` require the correctly setting their values throught the observable tree.
 Specifically, the `share` observable must subscribe upstream the moment the first observer subscribes.
 However, the upstream subscription depends on two indices of all subscribing observers.
 
@@ -585,3 +615,32 @@ source = shared.connect(hot_subject).merge(
 result = go.run(source) 
 ```
 
+# Guzzi Single versus asnycio
+
+Claim: The asyncio framework is based on the same principles as using Guzzi Singles with the do notation.
+This claim is shown in this section.
+
+First, we compare a code example written using `asyncio` with a translated code example written with `guzzi_single`
+
+``` python
+import asnycio
+
+async def compute_value() -> int: ...
+
+async def delay_computation():
+    await asyncio.sleep(10)
+    return await compute_value()
+```
+
+```python
+import guzzi_single as gs
+from guzzi_single.typing import Single
+from donotation import do
+
+def compute_value() -> Single[State, SubscribeArgs, int, Exception]: ...
+
+@do()
+def delay_computation():
+    yield from gs.sleep(10)
+    return compute_value()
+```

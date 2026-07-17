@@ -1,13 +1,13 @@
 from . import typing
-from .lambdatrace import (
-    capture_stack,
-    capture_lambda_trace,
+from .lambda_trace import (
+    init_empty_lambda_stack,
+    capture_stack_summary,
     format_lambda_traceback,
 )
 
 __all__ = [
-    "capture_stack",
-    "capture_lambda_trace",
+    "init_empty_lambda_stack",
+    "capture_stack_summary",
     "format_lambda_traceback",
     "typing",
 ]

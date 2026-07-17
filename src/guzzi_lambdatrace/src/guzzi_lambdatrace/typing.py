@@ -1,9 +1,11 @@
-from .lambdatrace import (
+from .lambda_trace import (
     FrameSummary,
-    StackSummary,
+    NamedStackSummary,
+    LambdaStackSummary,
 )
 
 __all__ = [
     "FrameSummary",
-    "StackSummary",
+    "NamedStackSummary",
+    "LambdaStackSummary",
 ]
