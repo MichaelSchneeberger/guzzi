@@ -2,15 +2,23 @@
 name = "guzzi"
 version = "0.1.0"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+  "guzzi_do",
+  "guzzi_single",
+]
+
+[tool.uv.sources]
+guzzi_do = { workspace = true }
+guzzi_single = { workspace = true }
 
 [tool.uv.workspace]
 members = [
     "src/guzzi_lambdatrace",
+    "src/guzzi_do",
     "src/guzzi_contcert",
     "src/guzzi_scheduler",
     "src/guzzi_single",
-    "src/guzzi_observer",
+    "src/guzzi_observable",
     "src/guzzi_flowable",
 ]
 
