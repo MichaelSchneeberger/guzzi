@@ -28,12 +28,13 @@ type E = Never
 class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
     SingleNode[S, A, U, E], ABC
 ):
-    scheduler: U
+    @abstractmethod
+    def _get_scheduler(self, default_scheduler: Scheduler) -> U: ...
 
     @abstractmethod
-    def _schedule(self, task: Task) -> ContCert: ...
+    def _schedule(self, task: Task, scheduler: U) -> ContCert: ...
 
-    """ Implement abstract methods from RxSingleNode """
+    """ Implement abstract methods from SingleNode """
 
     @override
     def discover(self, state: S) -> S:
@@ -48,7 +49,7 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
     ) -> S:
         return state
 
-    """ Implement abstract methods from RxSingleLeave """
+    """ Implement abstract methods from SingleLeave """
 
     @override
     def subscribe(
@@ -58,6 +59,7 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
         args: SubscribeArgs,
     ) -> tuple[S, ContCert]:
         def item_task_callable():
+            scheduler = self._get_scheduler(state.p_default_scheduler)
 
             def schedule_task_callable():
                 def inner_item_task_callable():
@@ -68,7 +70,7 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
                     def trampoline_task_callable():
                         return observer.notify(
                             init_on_success(
-                                item=self.scheduler,
+                                item=scheduler,
                                 trampoline=trampoline,
                                 item_scheduler=item_scheduler,
                             )
@@ -77,15 +79,15 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
                     return trampoline.run(
                         gs.init_task(
                             callable=trampoline_task_callable,
-                            virtual_count=args.virtual_count,
-                            async_index=args.async_index,
-                            cancellation=args.cancellation,
+                            virtual_count=args.p_virtual_count,
+                            async_index=args.p_async_index,
+                            cancellation=args.p_cancellation,
                         ),
                     )
 
-                match self.scheduler:
+                match scheduler:
                     case LoopLikeScheduler():
-                        item_scheduler = self.scheduler
+                        item_scheduler = scheduler
                         return inner_item_task_callable()
 
                     case _:
@@ -96,21 +98,22 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
                         cert = item_scheduler.schedule(
                             gs.init_task(
                                 callable=inner_item_task_callable,
-                                virtual_count=args.virtual_count,
-                                async_index=args.async_index,
-                                cancellation=args.cancellation,
+                                virtual_count=args.p_virtual_count,
+                                async_index=args.p_async_index,
+                                cancellation=args.p_cancellation,
                             ),
                         )
                         return cert
 
             # execute OnNext on dedicated scheduler
             cert = self._schedule(
-                gs.init_task(
+                task=gs.init_task(
                     callable=schedule_task_callable,
-                    virtual_count=args.virtual_count,
-                    async_index=args.async_index,
-                    cancellation=args.cancellation,
+                    virtual_count=args.p_virtual_count,
+                    async_index=args.p_async_index,
+                    cancellation=args.p_cancellation,
                 ),
+                scheduler=scheduler,
             )
             return cert
 
@@ -118,25 +121,33 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
         cert = state.p_item_scheduler.schedule(
             gs.init_task(
                 callable=item_task_callable,
-                virtual_count=args.virtual_count,
-                async_index=args.async_index,
-                cancellation=args.cancellation,
+                virtual_count=args.p_virtual_count,
+                async_index=args.p_async_index,
+                cancellation=args.p_cancellation,
             ),
         )
         return state, cert
+
+
 
 
 @dataclass(frozen=True)
 class ScheduleOn[S: State, A: SubscribeArgs, U: InstantScheduler](
     ScheduleBase[S, A, U]
 ):
+    scheduler: U
+
     @override
     def __str__(self) -> str:
         return f"schedule_on({self.scheduler})"
 
     @override
-    def _schedule(self, task: Task) -> ContCert:
-        return self.scheduler.schedule(task)
+    def _get_scheduler(self, default_scheduler: Scheduler) -> U:
+        return self.scheduler
+
+    @override
+    def _schedule(self, task: Task, scheduler: U) -> ContCert:
+        return scheduler.schedule(task)
 
 
 class init_schedule_on[S: State, A: SubscribeArgs]:
@@ -148,19 +159,54 @@ class init_schedule_on[S: State, A: SubscribeArgs]:
             scheduler=scheduler,
         )
 
+@dataclass(frozen=True)
+class Sleep[S: State, A: SubscribeArgs](
+    ScheduleBase[S, A, Scheduler]
+):
+    duetime: float
+
+    @override
+    def __str__(self) -> str:
+        return f"sleep({self.duetime})"
+
+    @override
+    def _get_scheduler(self, default_scheduler: Scheduler) -> Scheduler:
+        return default_scheduler
+
+    @override
+    def _schedule(self, task: Task, scheduler: Scheduler) -> ContCert:
+        return scheduler.schedule_relative(
+            task=task,
+            duetime=self.duetime,
+        )
+
+
+class init_sleep[S: State, A: SubscribeArgs]:
+    def __new__(
+        cls,
+        duetime: float,
+    ) -> Sleep[S, A]:
+        return Sleep(
+            duetime=duetime,
+        )
 
 @dataclass(frozen=True)
 class ScheduleRelative[S: State, A: SubscribeArgs, U: Scheduler](
     ScheduleBase[S, A, U]
 ):
     duetime: float
+    scheduler: U
 
     @override
     def __str__(self) -> str:
         return f"schedule_relative({self.scheduler}, {self.duetime})"
 
     @override
-    def _schedule(self, task: Task) -> ContCert:
+    def _get_scheduler(self, default_scheduler: Scheduler) -> U:
+        return self.scheduler
+
+    @override
+    def _schedule(self, task: Task, scheduler: U) -> ContCert:
         return self.scheduler.schedule_relative(
             task=task,
             duetime=self.duetime,
@@ -184,13 +230,18 @@ class ScheduleAbsolute[S: State, A: SubscribeArgs, U: Scheduler](
     ScheduleBase[S, A, U]
 ):
     duetime: datetime
+    scheduler: U
 
     @override
     def __str__(self) -> str:
         return f"schedule_absolute({self.scheduler}, {self.duetime})"
 
     @override
-    def _schedule(self, task: Task) -> ContCert:
+    def _get_scheduler(self, default_scheduler: Scheduler) -> U:
+        return self.scheduler
+
+    @override
+    def _schedule(self, task: Task, scheduler: U) -> ContCert:
         return self.scheduler.schedule_absolute(
             task=task,
             duetime=self.duetime,

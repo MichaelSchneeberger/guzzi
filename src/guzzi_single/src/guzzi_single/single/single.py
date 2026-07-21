@@ -5,12 +5,12 @@ from collections.abc import Generator
 from dataclasses import dataclass, replace
 from typing import Callable, override
 
-from guzzi_lambdatrace import init_empty_lambda_stack
-from guzzi_lambdatrace.typing import LambdaStackSummary
+from guzzi_lambdatrace import init_empty_lambda_trace
+from guzzi_lambdatrace.typing import LambdaTrace
 from guzzi_contcert.typing import ContCert
 
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.operators.flat_map import init_flat_map
+from guzzi_single.single_tree.operations.flat_map import init_flat_map
 from guzzi_single.single_tree.node import SingleNode, SingleChildSingleNode
 from guzzi_single.single_tree.state import State
 from guzzi_single.single_tree.subscribe_args import SubscribeArgs
@@ -26,7 +26,7 @@ class Single[S: State, A: SubscribeArgs, U, E](SingleChildSingleNode[S, A, U, U,
     def copy[V, E1](self, child: SingleNode[S, A, V, E1]) -> Single[S, A, V, E1]:
         return replace(self, child=child)
 
-    """ Implement abstract methods from RxSingleNode """
+    """ Implement abstract methods from SingleNode """
 
     @override
     def subscribe(
@@ -46,14 +46,14 @@ class Single[S: State, A: SubscribeArgs, U, E](SingleChildSingleNode[S, A, U, U,
     def flat_map[V, E1](
         self,
         func: Callable[[U], Single[S, A, V, E1]],
-        stack: LambdaStackSummary | None = None,
+        stack: LambdaTrace | None = None,
     ):
 
-        def translation(value: U, _: LambdaStackSummary):
+        def translation(value: U, _: LambdaTrace):
             return func(value)
 
         if stack is None:
-            stack = init_empty_lambda_stack()
+            stack = init_empty_lambda_trace()
 
         child = init_flat_map(
             child=self.child, 
@@ -85,7 +85,7 @@ class Single[S: State, A: SubscribeArgs, U, E](SingleChildSingleNode[S, A, U, U,
     #         child=child,
     #     )
 
-    """ Implement abstract methods from SingleChildRxSingleNode """
+    """ Implement abstract methods from SingleChildSingleNode """
 
     @property
     @override

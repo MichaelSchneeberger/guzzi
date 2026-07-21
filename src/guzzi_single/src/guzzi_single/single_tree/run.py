@@ -7,7 +7,7 @@ from typing import Self, override
 
 from guzzi_contcert.typing import ContCert
 
-from guzzi_lambdatrace import init_empty_lambda_stack
+from guzzi_lambdatrace import init_empty_lambda_trace
 import guzzi_scheduler as gs
 from guzzi_scheduler.typing import ContainedEventLoopScheduler, LoopLikeScheduler, Scheduler
 
@@ -103,7 +103,7 @@ def run[U](
                 args=init_subscribe_args(
                     virtual_count=virtual_count,
                     async_index=async_index,
-                    lambda_stack=init_empty_lambda_stack(),
+                    lambda_stack=init_empty_lambda_trace(),
                 ),
             )
 

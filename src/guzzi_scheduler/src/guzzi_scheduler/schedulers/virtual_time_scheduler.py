@@ -696,7 +696,7 @@ class ContainedVirtualTimeScheduler(ContCertProvider, VirtualTimeSchedulerBase):
     def p_lambda_trace_logger(self) -> Logger:
         return self.lambda_trace_logger
 
-    """ Implement abstract methods from ContCertProvider """
+    """ Implement abstract methods from guzzi_contcertProvider """
 
     @property
     @override

@@ -57,7 +57,7 @@ class AtomicContCert(ContCert):
             lambda_trace_logger.error(tb)
             raise Exception(error_msg)
 
-    """ Implement abstract methods from ContCert """
+    """ Implement abstract methods from guzzi_contcert """
 
     @property
     @override

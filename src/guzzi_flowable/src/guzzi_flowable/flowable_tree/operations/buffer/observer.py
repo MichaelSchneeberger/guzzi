@@ -1,0 +1,227 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from threading import Lock
+
+from donotation import do
+
+import guzzi_single as gs
+from guzzi_single.typing import (
+    DeferredHandler,
+    ContCert,
+)
+
+from guzzi_flowable.cancellable import Cancellable, CancellationState
+from guzzi_flowable.flowable_tree.observer import Observer
+from guzzi_flowable.flowable_tree.operations.buffer.states import (
+    CancelLoopState,
+    CancelledState,
+    CompleteState,
+    ErrorState,
+    LoopActive,
+    LoopActivePopBuffer,
+    SendErrorState,
+    SendItemAndComplete,
+    SendItemAndStartLoop,
+    StopLoop,
+)
+from guzzi_flowable.flowable_tree.operations.buffer.state_transitions import (
+    CancelTransition,
+    OnErrorTransition,
+    OnNextTransition,
+    OnNextAndCompleteTransition,
+    OnCompletedTransition,
+    RequestTransition,
+    ShareStateTransition,
+)
+
+
+@dataclass
+class BufferObserver[V](Cancellable, Observer[V]):
+    observer: Observer
+    upstream_cancellable: Cancellable
+    loop_cancellation: CancellationState
+    virtual_count: int
+    buffer_size: int | None
+
+    transition: ShareStateTransition
+    lock: Lock
+
+    buffer: list[V]
+
+    @do()
+    def run(self):
+        transition = RequestTransition(child=None)
+
+        with self.lock:
+            transition.child = self.transition
+            self.transition = transition
+
+        state = transition.get_state()
+
+        match state:
+            case LoopActive():
+                item = self.buffer.pop(0)
+                _ = yield from self.observer.on_next(item)
+                return self.run()
+
+            case SendItemAndComplete():
+                item = self.buffer.pop(0)
+                return self.observer.on_next_and_complete(item)
+
+            case StopLoop(certificate=certificate):
+                return gs.from_(certificate)
+
+            case CompleteState():
+                return self.observer.on_completed()
+
+            case SendErrorState(exception=exception):
+                return self.observer.on_error(exception)
+
+            case _:
+                raise Exception(f"Unexpected state {state}")
+
+    def on_next(self, value: V):
+        # print(f"on_next({value})")
+
+        self.buffer.append(value)
+
+        @do()
+        def on_ack_subscription(_, handler: DeferredHandler):
+            # print(f"on_next_subscription({value})")
+
+            certificate, *_ = yield from guzzi_single.from_(None).connect(
+                (handler,)
+            )
+
+            transition = OnNextTransition(
+                child=None,  # type: ignore
+                certificate=certificate,
+                buffer_size=self.buffer_size,
+            )
+
+            with self.lock:
+                transition.child = self.transition
+                self.transition = transition
+
+            state = transition.get_state()
+
+            match state:
+                case SendItemAndStartLoop():
+                    trampoline = yield from guzzi_single.get_trampoline()
+
+                    r_certificate = gs.fork(
+                        source=self.run(),
+                        on_error=lambda e: self.observer.on_error(e),
+                        scheduler=trampoline,
+                        cancellation=self.loop_cancellation,
+                        virtual_count=self.virtual_count,
+                    )
+
+                case LoopActivePopBuffer():
+                    # pop item that has just been added
+                    self.buffer.pop()
+                    
+                    r_certificate = certificate
+
+                case LoopActive():
+                    r_certificate = certificate
+
+                case _:
+                    raise Exception(f"Unexpected state {state}")
+
+            return gs.from_(r_certificate)
+
+        return gs.defer(on_ack_subscription)
+
+    @do()
+    def on_next_and_complete(self, value: V):
+        # print(f"on_next_and_complete({value})")
+
+        self.buffer.append(value)
+
+        transition = OnNextAndCompleteTransition(
+            child=None,  # type: ignore
+            buffer_size=self.buffer_size,
+        )
+
+        with self.lock:
+            transition.child = self.transition
+            self.transition = transition
+
+        match state := transition.get_state():
+            case LoopActivePopBuffer(certificate=certificate):
+                self.buffer.pop(0)
+                return gs.from_(certificate)
+
+            case LoopActive(certificate=certificate):
+                # there are still items in the buffer
+                return gs.from_(certificate)
+
+            case SendItemAndComplete():
+                return self.observer.on_next_and_complete(value)
+
+            case _:
+                raise Exception(f"Unexpected state {state}")
+
+    def on_completed(self):
+        transition = OnCompletedTransition(
+            child=None,  # type: ignore
+        )
+
+        with self.lock:
+            transition.child = self.transition
+            self.transition = transition
+
+        match state := transition.get_state():
+            case CompleteState():
+                return self.observer.on_completed()
+
+            case LoopActive(certificate=certificate):
+                return gs.from_(certificate)
+
+            case _:
+                raise Exception(f"Unexpected state {state}.")
+
+    def on_error(self, exception: Exception):
+        transition = OnErrorTransition(
+            child=None,  # type: ignore
+            exception=exception,
+        )
+
+        with self.lock:
+            transition.child = self.transition
+            self.transition = transition
+
+        match state := transition.get_state():
+            case SendErrorState(
+                exception=exception,
+            ):
+                return self.observer.on_error(exception)
+
+            case ErrorState(certificate=certificate):
+                return gs.from_(certificate)
+
+            case _:
+                raise Exception(f"Unexpected state {state}.")
+
+    def cancel(self, certificate: ContCert):
+        transition = CancelTransition(
+            child=None,  # type: ignore
+        )
+
+        with self.lock:
+            transition.child = self.transition
+            self.transition = transition
+
+        self.upstream_cancellable.cancel(certificate=certificate)
+
+        match state := transition.get_state():
+            case CancelLoopState(certificate=certificate):
+                self.loop_cancellation.cancel(certificate=certificate)
+
+            case CancelledState():
+                pass
+
+            case _:
+                raise Exception(f"Unexpected state {state}.")

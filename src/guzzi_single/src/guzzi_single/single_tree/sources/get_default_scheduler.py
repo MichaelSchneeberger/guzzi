@@ -20,7 +20,7 @@ class GetDefaultScheduler[S: State, A: SubscribeArgs](SingleLeave[S, A, Schedule
     def __str__(self) -> str:
         return 'get_trampoline()'
 
-    """ Implement abstract methods from RxSingleLeave """
+    """ Implement abstract methods from SingleLeave """
 
     @override
     def _subscribe(

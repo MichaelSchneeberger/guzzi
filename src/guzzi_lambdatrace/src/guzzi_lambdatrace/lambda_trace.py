@@ -1,14 +1,14 @@
+from collections.abc import Iterable
 import inspect
 from pathlib import Path
 import sys
 import traceback
 
 from dataclasses import dataclass
-from typing import Callable
 
 
 @dataclass(frozen=True)
-class FrameSummary:
+class StackFrame:
     filename: str
     lineno: int | None
     name: str
@@ -19,8 +19,8 @@ class FrameSummary:
 
 
 @dataclass(frozen=True)
-class StackSummary:
-    frames: tuple[FrameSummary, ...]
+class StackTrace:
+    frames: tuple[StackFrame, ...]
 
     def format(self, name: str | None):
         def gen_stack_lines():
@@ -34,48 +34,44 @@ class StackSummary:
 
 
 @dataclass(frozen=True)
-class NamedStackSummary:
-    # frames: tuple[FrameSummary, ...]
-    stack: StackSummary
-    name: str
+class CompositionTrace:
+    stack: StackTrace
+    package_root: str
 
     def format(self, name: str | None):
         return self.stack.format(name)
 
 @dataclass(frozen=True)
-class LambdaStackSummary:
-    stacks: tuple[NamedStackSummary, ...]
+class LambdaTrace:
+    stacks: tuple[CompositionTrace, ...]
 
     def format(self):
         def gen_trace_stack_lines():
             name = None
             for stack in self.stacks:
-                # yield f'[ -- "{stack.name}" begin -- ]'
                 yield stack.format(name)
                 yield "  ~~~~~~"
-                # yield f'[ -- "{stack.name}" end -- ]'
-                name = stack.name
+                name = stack.package_root
 
         return "\n".join(gen_trace_stack_lines())
 
-    def append(self, stack: NamedStackSummary):
-        return LambdaStackSummary(self.stacks + (stack,))
+    def append(self, stack: CompositionTrace):
+        return LambdaTrace(self.stacks + (stack,))
 
 
-def init_empty_lambda_stack():
-    return LambdaStackSummary(stacks=tuple())
+def init_empty_lambda_trace():
+    return LambdaTrace(stacks=tuple())
 
 
-def _capture_stack_summary(
-    # name: str,
-    stack_summary: traceback.StackSummary,
-) -> StackSummary:
+def stack_trace_from_frames(
+    stack_summary: Iterable[traceback.FrameSummary],
+) -> StackTrace:
     def gen_frames():
         # Slice call stack to exclude internal library wrappers:
         # 1. extract_stack
         # 2. capture_stack_trace
         for obj in stack_summary:
-            yield FrameSummary(
+            yield StackFrame(
                 filename=obj.filename,
                 lineno=obj.lineno,
                 name=obj.name,
@@ -84,18 +80,14 @@ def _capture_stack_summary(
 
     frames = tuple(gen_frames())
 
-    return StackSummary(
-        # name=name,
+    return StackTrace(
         frames=frames,
-        # stack=StackSummary(frames=frames),
     )
 
 
-def capture_stack_summary(
-    # name: str,
-    # stack: LambdaStackSummary | None = None,
+def capture_composition_trace(
     index: int | None = None,
-) -> NamedStackSummary:
+) -> CompositionTrace:
 
     if index is None:
         index = 0
@@ -111,35 +103,31 @@ def capture_stack_summary(
     # Climb up the directory tree matching the depth of the package package
     package_root = file_path.parents[depth - 1]   
 
-    stack = _capture_stack_summary(
+    stack = stack_trace_from_frames(
         stack_summary=traceback.extract_stack()[: -index - 1],
     )
 
-    return NamedStackSummary(
-        name=str(package_root),
+    return CompositionTrace(
+        package_root=str(package_root),
         stack=stack,
     )
 
 
-def format_lambda_traceback(
+def format_lambda_trace(
     # msg: str,
     exception: Exception,
-    lambda_stack: LambdaStackSummary,
+    lambda_stack: LambdaTrace,
     # filter: Callable[[str], bool] | None = None,
 ) -> str:
-    stack = _capture_stack_summary(
+    stack = stack_trace_from_frames(
         stack_summary=traceback.extract_tb(exception.__traceback__)
     )
-    # if filter is None:
-    #
-    #     def filter(_):
-    #         return True
 
     def gen_lambda_stack():
         yield "Lambda Traceback:\n"
         yield lambda_stack.format()
         yield "\n"
-        yield stack.format(lambda_stack.stacks[-1].name)
+        yield stack.format(lambda_stack.stacks[-1].package_root)
 
     return "".join(gen_lambda_stack())
 

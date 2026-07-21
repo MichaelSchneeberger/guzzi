@@ -70,18 +70,18 @@ class SingleLeave[S: State, A: SubscribeArgs, U, E](SingleNode[S, A, U, E], ABC)
             return trampoline.run(
                 task=init_task(
                     callable=trampoline_callable,
-                    virtual_count=args.virtual_count,
-                    async_index=args.async_index,
-                    cancellation=args.cancellation,
+                    virtual_count=args.p_virtual_count,
+                    async_index=args.p_async_index,
+                    cancellation=args.p_cancellation,
                 ),
             )
 
         cert = state.p_item_scheduler.schedule(
             task=init_task(
                 callable=subscription_callable,
-                virtual_count=args.virtual_count,
-                async_index=args.async_index,
-                cancellation=args.cancellation,
+                virtual_count=args.p_virtual_count,
+                async_index=args.p_async_index,
+                cancellation=args.p_cancellation,
             ),
         )
 

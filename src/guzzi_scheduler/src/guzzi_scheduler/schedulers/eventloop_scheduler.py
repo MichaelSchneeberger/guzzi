@@ -592,7 +592,7 @@ class ContainedEventLoopScheduler(ContCertProvider, EventLoopSchedulerBase):
 
         return self.p_provider_cert
 
-    """ Implement abstract methods from ContCertProvider """
+    """ Implement abstract methods from guzzi_contcertProvider """
 
     @property
     @override

@@ -22,7 +22,7 @@ class GetTrampoline[S: State, A: SubscribeArgs](SingleLeave[S, A, Trampoline, E]
     def __str__(self) -> str:
         return "get_trampoline()"
 
-    """ Implement abstract methods from RxSingleNode """
+    """ Implement abstract methods from SingleNode """
 
     @override
     def _subscribe(

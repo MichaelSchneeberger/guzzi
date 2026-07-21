@@ -1,57 +1,77 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from abc import ABC, abstractmethod
 from typing import Self
 
-from guzzi_lambdatrace.typing import LambdaStackSummary
+from guzzi_lambdatrace.typing import LambdaTrace
 from guzzi_scheduler.typing import Cancellation
 
 
-@dataclass
-class SubscribeArgs:
-    # virtual_count of the continuation certificate returned by the subscribe method
-    virtual_count: int
+# @dataclass
+class SubscribeArgs(ABC):
+    @property
+    @abstractmethod
+    def p_virtual_count(self) -> int:
+        """ virtual multiplicity of a task execution """
 
-    async_index: int
+    @property
+    @abstractmethod
+    def p_async_index(self) -> int: ...
 
-    # Allows to cancel the continuation. The cancellation is not executed immediately,
-    # but only when a new task associated with the continuation is scheduled.
-    cancellation: Cancellation | None
+    @property
+    @abstractmethod
+    def p_cancellation(self) -> Cancellation | None:
+        """
+        Allows to cancel the continuation. The cancellation is not executed immediately,
+        but only when a new task associated with the continuation is scheduled.
+        """
 
-    lambda_stack: LambdaStackSummary
+    @property
+    @abstractmethod
+    def p_lambda_stack(self) -> LambdaTrace: ...
 
+    # # virtual_count of the continuation certificate returned by the subscribe method
+    # virtual_count: int
+    #
+    # async_index: int
+    #
+    # cancellation: Cancellation | None
+    #
+    # lambda_stack: LambdaTrace
+
+    @abstractmethod
     def copy[V](
         self,
         /,
         virtual_count: int | None = None,
         async_index: int | None = None,
-        lambda_stack: LambdaStackSummary | None = None,
+        lambda_stack: LambdaTrace | None = None,
         cancellation: Cancellation | None = None,
-    ) -> Self:
-        def gen_args():
-            if virtual_count is not None:
-                yield "virtual_count", virtual_count
-            if async_index is not None:
-                yield "async_index", async_index
-            if lambda_stack is not None:
-                yield "lambda_stack", lambda_stack
-            if cancellation is not None:
-                yield "cancellation", cancellation
+    ) -> Self: ...
+        # def gen_args():
+        #     if virtual_count is not None:
+        #         yield "virtual_count", virtual_count
+        #     if async_index is not None:
+        #         yield "async_index", async_index
+        #     if lambda_stack is not None:
+        #         yield "lambda_stack", lambda_stack
+        #     if cancellation is not None:
+        #         yield "cancellation", cancellation
+        #
+        # args = dict(gen_args())
+        # return replace(self, **args)
 
-        args = dict(gen_args())
-        return replace(self, **args)
 
-
-def init_subscribe_args(
-    virtual_count: int,
-    async_index: int,
-    lambda_stack: LambdaStackSummary,
-    cancellation: Cancellation | None = None,
-) -> SubscribeArgs:
-    return SubscribeArgs(
-        virtual_count=virtual_count,
-        async_index=async_index,
-        lambda_stack=lambda_stack,
-        cancellation=cancellation,
-    )
+# def init_subscribe_args(
+#     virtual_count: int,
+#     async_index: int,
+#     lambda_stack: LambdaTrace,
+#     cancellation: Cancellation | None = None,
+# ) -> SubscribeArgs:
+#     return SubscribeArgs(
+#         virtual_count=virtual_count,
+#         async_index=async_index,
+#         lambda_stack=lambda_stack,
+#         cancellation=cancellation,
+#     )

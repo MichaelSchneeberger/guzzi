@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Never, override
 
-from guzzi_lambdatrace.typing import LambdaStackSummary
+from guzzi_lambdatrace.typing import LambdaTrace
 
 from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
 
@@ -25,13 +25,13 @@ class FromValue[S: State, A: SubscribeArgs, U](SingleLeave[S, A, U, E]):
     def __str__(self) -> str:
         return f"from_value({self.value})"
 
-    # """ Implement abstract methods from RxSingleNode """
+    # """ Implement abstract methods from SingleNode """
     #
     # @override
     # def traverse(self, state: S) -> tuple[S, int]:
     #     return state, 0
 
-    """ Implement abstract methods from RxSingleLeave """
+    """ Implement abstract methods from SingleLeave """
 
     @override
     def _subscribe(

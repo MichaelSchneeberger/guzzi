@@ -3,6 +3,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Self
 
+from guzzi_lambdatrace.typing import LambdaTrace
 from guzzi_scheduler.typing import Scheduler
 
 @dataclass
@@ -25,11 +26,16 @@ class BaseSubscribeArgs(ABC):
     def p_scheduler(self) -> Scheduler:
         """ default scheduler when no explicit scheduler is provided """
 
+    @property
+    @abstractmethod
+    def p_lambda_stack(self) -> LambdaTrace: ...
+
     @abstractmethod
     def update_basics[V](
         self, /,
         virtual_count: int | None = None,
         async_index: int | None = None,
         scheduler: Scheduler | None = None,
+        lambda_stack: LambdaTrace | None = None,
     ) -> Self: ...
 
