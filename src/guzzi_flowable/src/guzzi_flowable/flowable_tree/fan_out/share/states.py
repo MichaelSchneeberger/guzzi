@@ -3,8 +3,6 @@ from __future__ import annotations
 from abc import ABC
 from dataclasses import dataclass, replace
 
-from guzzi_contcert.typing import ContCert
-
 
 @dataclass(frozen=True)
 class BufferMap:
@@ -44,14 +42,12 @@ class ErrorState(ShareState):
 @dataclass(frozen=True)
 class ActiveState(ShareState):
     # Maps each downstream to its current buffer item
+    # Determines active downstream observers
     buffer_map: BufferMap
 
+    # Completed or OnNextAndComplete notification received; complete downstream
+    #   observers when reaching the end of the buffer
     is_completed: bool
-
-    # Race condition between OnNext and Cancelled
-    # OnNext First: Ignore Certificate from downstream Observer
-    # Cancel First: Use cancelled_certs instead of OnNext downstream Observer
-    cancelled_certs: tuple[ContCert, ...]
 
     def copy(
         self, 
@@ -71,5 +67,5 @@ class CompletedState(ShareState):
 
 
 @dataclass(frozen=True, slots=True)
-class StopContinuationState(ShareState):
+class StopContinuationState(ShareState): # todo: is it used?
     index: int

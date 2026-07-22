@@ -25,17 +25,21 @@ class ShareSharedMemory[U, E]:
     upstream: SingleObserver[None, Never]
     cancellable: Cancellable
 
-    # there is always one certificate too few
-    cert_lock: Lock
-    cert: ContCert
+    # # assign contcerts from cancelling to the corresponding
+    # #   downstream observer
+    # assigned_cert_lock: Lock
+    # assigned_cert: dict[int, ContCert]
 
     # modified using lock
     transition_lock: Lock
     transition: ShareStateTransition
+    # there is always one certificate too few
+    # cert_lock: Lock
+    cert: ContCert
 
     buffer_lock: Lock
     first_index: int
     buffer: deque[U]
 
-    stacks: tuple[StackTrace, ...]
+    # stacks: tuple[StackTrace, ...]
     lambda_trace_logger: Logger

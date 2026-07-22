@@ -161,3 +161,54 @@ class RequestTransition(ShareStateTransition):
 
             case _:
                 return ErrorState(f"Unknown State {p_state}")
+
+@dataclass
+class CancelTransition(ShareStateTransition):
+    child: ShareStateTransition
+    id: int
+
+    @override
+    def get_state(self) -> ShareState:
+        match p_state := self.child.get_state():
+            case ActiveState(buffer_map=buffer_map):
+                # if buffer_map is empty, cancel upstream observable
+                if len(buffer_map.mapping) == 1:
+                    return CompletedState()
+
+                n_mapping = buffer_map.mapping.copy()
+
+                # remove downstream observer from buffer_map
+                index = n_mapping[self.id]
+                del n_mapping[self.id]
+
+                # clean up buffer_map
+                if index == buffer_map.first_index:
+                    n_first_index = min(idx for idx in n_mapping.values())
+
+                else:
+                    n_first_index = buffer_map.first_index
+
+                # # cancel upstream
+                # if index == buffer_map.next_index:
+                #     n_cancelled_ids = p_state.cancelled_ids | {self.id}
+                #
+                # else:
+                #     n_cancelled_ids = p_state.cancelled_ids
+
+                n_buffer_map=buffer_map.copy(
+                    mapping=n_mapping,
+                    first_index=n_first_index,
+                )
+
+                if len(n_mapping) == 0:
+                    return CompletedState()
+
+                else:
+                    return p_state.copy(
+                        buffer_map=n_buffer_map,
+                        # cancelled_ids=n_cancelled_ids,
+                    )
+
+            case _:
+                # share observable is terminated; don't do anything
+                return p_state

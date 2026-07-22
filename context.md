@@ -59,51 +59,104 @@ def example(init):
 ```
 
 
-
-
-
 # Design Decisions
 
 ## Lambda Trace
 
 ### The Problem: Opaque Stack Traces
 
-In reactive programming, there is a sharp divide between **Composition Time** (when the stream is defined) and **Execution Time** (when data flows).
-Standard Python tracebacks only capture the execution stack, which is often uninformative for debugging.
+Reactive streams are built in two distinct phases:
 
-When an exception occurs inside an operator (like `flat_map` or `filter`), the traceback points to the line where the stream was **run**, or deep inside the library's internal machinery.
-It fails to show the line of code where the operator was actually **added** to the chain.
+* **Composition Time** - when the stream is defined by chaining operators.
+* **Execution Time** - when values flow through the stream.
+
+Standard Python tracebacks only capture the execution stack. While this identifies where an exception was ultimately raised, it does not reveal where the corresponding operators were added to the stream.
+
+For example:
 
 ```python
-# 1. Definition: The logic error is introduced here
-divide_five_by = lambda v: 5 / v
-stream = guzzi.just(0).map(divide_five_by)
+from guzzi_do import do
+import guzzi_single as gs
 
-# ... much later or in a different module ...
+@do()
+def gen_error():
+    _ = yield from gs.from_value("hello 1")
+    _ = yield from gs.from_value("hello 2")
+    raise Exception("hello exception")
 
-# 2. Execution: The traceback will point here, not to the .map() call above.
-stream.run() 
+
+# Stream composition
+source = gen_error()
+
+# Stream execution
+result = gs.run(source)
+print(result)
+```
+If an exception occurs while executing the stream, the traceback primarily reflects the execution path, including the library's internal implementation.
+It provides little insight into where the stream itself was composed.
+
+```
+Traceback (most recent call last):
+  File "/home/mike/workspace/python/guzzi/src/guzzi_single/examples/fromvalue.py", line 15, in <module>
+    result = gs.run(source)
+  File "/home/mike/workspace/python/guzzi/src/guzzi_single/src/guzzi_single/single_tree/run.py", line 132, in run
+    raise received_exception[0]
+  File "/home/mike/workspace/python/guzzi/src/guzzi_single/src/guzzi_single/single_tree/operations/flat_map.py", line 35, in notify
+    inner = self.func(notification.p_item)
+  File "/home/mike/workspace/python/guzzi/src/guzzi_single/examples/fromvalue.py", line 9, in _donotation_flatmap_func_1
+    raise Exception("velo exception")
+Exception: hello exception
 ```
 
-This "context loss" makes it extremely difficult to track down which specific part of a complex pipeline injected the faulty logic, especially when an operator like `map` is used multiple times through the stream.
+This becomes particularly challenging in larger applications where operators such as flat_map are nested or reused multiple times.
+The execution traceback alone is often insufficient to determine which operator instance introduced the failing logic.
+
 
 ### The Solution: Lambda Trace (Composition Tracking)
 
-A custom traceback is introduced that contains not only contains the stack that points to the line of the code that raised an exception, but also additional stacks (called lambda stacks) that point to the operator.
-This lambda stack extended traceback is send to the logger in case an exception is raised in divide_five_by.
+Lambda Trace augments the standard Python traceback with composition stack information.
+
+Whenever a composition operator such as flat_map is created, the current stack is captured and stored alongside the resulting observable.
+If an exception later occurs during execution, these captured stack summaries are combined with the normal exception traceback and emitted through a dedicated logger.
 
 ```python
-# When calling the map operator, the frame stack - that is involved when `map` is called - is persisted in the observable
-stream = guzzi.just(0).map(divide_five_by)
+@do()
+def gen_error():
+    # When calling the flat_map operator, the frame stack - that is involved when `flat_map` is called - is persisted in the observable
+    _ = yield from gs.from_value("hello 1")
+    _ = yield from gs.from_value("hello 2")
+    raise Exception("velo exception")
+
+source = gen_error()
 
 # The traceback, along with the persisted call stack, is logged to a dedicated logger
-stream.run() 
+result = gs.run(source)
 ```
 
+The logged output looks like this:
+
+```
+Lambda Traceback:
+  File "/home/mike/workspace/python/guzzi/src/guzzi_single/examples/fromvalue.py", line 12
+    source = gen_error()
+  File "/home/mike/workspace/python/guzzi/src/guzzi_single/examples/fromvalue.py", line 8
+    _ = yield from gs.from_value("hello 1")
+  ~~~~~~
+  File "/home/mike/workspace/python/guzzi/src/guzzi_single/examples/fromvalue.py", line 9
+    _ = yield from gs.from_value("hello 2")
+  ~~~~~~
+  File "/home/mike/workspace/python/guzzi/src/guzzi_single/examples/fromvalue.py", line 10
+    raise Exception("hello exception")
 ```
 
+In this example, two flat_map operators are involved, so the Lambda Traceback contains three stack summaries:
 
-```
+The composition stack where the first flat_map was created.
+The composition stack where the second flat_map was created.
+The execution stack where the exception was raised.
+
+Together, these form a composition-aware traceback that shows not only where the failure occurred, but also how the failing execution path was constructed. 
+This makes it much easier to debug complex reactive pipelines by connecting runtime failures back to the code that assembled the pipeline.
 
 
 ## State Object
@@ -615,32 +668,83 @@ source = shared.connect(hot_subject).merge(
 result = go.run(source) 
 ```
 
+## Cancellation
+
+Send down ContCert that allows upstream obserable nodes to stop the continuation.
+
+
+## Mulcasting
+
+
+
+
 # Guzzi Single versus asnycio
 
-Claim: The asyncio framework is based on the same principles as using Guzzi Singles with the do notation.
-This claim is shown in this section.
+## From asyncio to guzzi_single
 
-First, we compare a code example written using `asyncio` with a translated code example written with `guzzi_single`
+Claim: Async functions can be written using Guzzi Singles with the do notation
+
+| asyncio | guzzi_single
+|-|-
+| async def | @do() def
+| await | yield from
+
+### Example
+
+The following async code
 
 ``` python
-import asnycio
+import sleep from asnycio
 
 async def compute_value() -> int: ...
 
 async def delay_computation():
-    await asyncio.sleep(10)
+    await sleep(10)
     return await compute_value()
 ```
 
+translates to the following code using guzzi_single
+
+
 ```python
-import guzzi_single as gs
+from guzzi_do import do
+import sleep from guzzi_single
 from guzzi_single.typing import Single
-from donotation import do
 
 def compute_value() -> Single[State, SubscribeArgs, int, Exception]: ...
 
 @do()
 def delay_computation():
-    yield from gs.sleep(10)
+    yield from sleep(10)
     return compute_value()
 ```
+
+Under the hood, await statement are substituded by flat_map function calls.
+
+## From guzzi_single to asyncio
+
+Beside the ability to await a future value (like in function `compute_value`), guzzi_single provides another functionality:
+The subscription mechanism enables inversion of control.
+This is not directly achievable with asyncio framework.
+
+```python
+from guzzi_single import from_, run
+
+# define the source first
+source = from_(0)
+
+# later by another part of the program
+# inject the continuation of computation naturally through operators like map
+mapped = source.map(lambda v: v+1)
+```
+
+```python
+
+async def from_zero(then):
+    source = 0
+
+    mapped = await then(source)
+    return mapped
+```
+
+

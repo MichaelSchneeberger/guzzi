@@ -14,5 +14,35 @@ class AsyncShareCancellable[U, E](Cancellable):
 
     @override
     def cancel(self, certificate: ContCert):
-        # todo: implement cancel transition
-        pass
+        transition = CancelTransition(
+            child=None,  # pyright: ignore[reportArgumentType]
+            id=self.id,
+        )
+
+        with self.shared.transition_lock:
+            transition.child = self.shared.transition
+            self.shared.transition = transition
+
+            match prev_state := transition.child.get_state():
+                case ActiveState():
+                    index = prev_state.buffer_map.mapping[self.id]
+                    if index == prev_state.buffer_map.next_index:
+                        with self.shared.cert_lock:
+                            self.shared.cert = gc.merge(
+                                (self.shared.cert, certificate),
+                                lambda_trace_logger=self.shared.lambda_trace_logger,
+                            )
+                case _:
+                    raise Exception()
+
+
+        match p_state := transition.get_state():
+            case ActiveState():
+                pass
+
+            case CompletedState():
+                return self.shared.cancellable.cancel(self.shared.cert)
+
+            case ErrorState(msg):
+                raise Exception(msg)
+

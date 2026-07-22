@@ -7,6 +7,7 @@ from typing import override
 from guzzi_flowable.flowable_tree.fan_out.share.states import (
     ActiveState,
     BufferMap,
+    CompletedState,
     ShareState,
     ErrorState,
 )
@@ -70,7 +71,7 @@ class OnNextTransition(ShareStateTransition):
     child: ShareStateTransition
 
     @override
-    def get_state(self) -> ActiveState | ErrorState:
+    def get_state(self) -> ActiveState | CompletedState | ErrorState:
         match p_state := self.child.get_state():
             case ActiveState(
                 buffer_map=buffer_map,
@@ -81,6 +82,10 @@ class OnNextTransition(ShareStateTransition):
                     ),
                 )
 
+            # Observable got cancelled; zero active downstream observers
+            case CompletedState():
+                return p_state
+
             case _:
                 return ErrorState(f"Unknown State {p_state}")
 
@@ -90,12 +95,16 @@ class OnNextAndCompleteTransition(ShareStateTransition):
     child: ShareStateTransition
 
     @override
-    def get_state(self) -> ActiveState | ErrorState:
+    def get_state(self) -> ActiveState | CompletedState | ErrorState:
         match p_state := self.child.get_state():
             case ActiveState():
                 return p_state.copy(
                     is_completed=True,
                 )
+
+            # Observable got cancelled; zero active downstream observers
+            case CompletedState():
+                return p_state
 
             case _:
                 return ErrorState(f"Unknown State {p_state}")
@@ -106,10 +115,14 @@ class OnCompletedTransition(ShareStateTransition):
     child: ShareStateTransition
 
     @override
-    def get_state(self) -> ActiveState | ErrorState:
+    def get_state(self) -> ActiveState | CompletedState | ErrorState:
         match p_state := self.child.get_state():
             case ActiveState():
                 return p_state.copy(is_completed=True)
+
+            # Observable got cancelled; zero active downstream observers
+            case CompletedState():
+                return p_state
 
             case _:
                 return ErrorState(f"Unknown State {p_state}")
@@ -134,9 +147,7 @@ class RequestTransition(ShareStateTransition):
                 # update first index if necessary
                 if index == buffer_map.first_index:
                     n_observers = sum(
-                        1
-                        for idx in n_mapping.values()
-                        if idx == buffer_map.first_index
+                        1 for idx in n_mapping.values() if idx == buffer_map.first_index
                     )
 
                     if n_observers == 0:
@@ -151,9 +162,60 @@ class RequestTransition(ShareStateTransition):
                     buffer_map=buffer_map.copy(
                         mapping=n_mapping,
                         first_index=n_first_index,
-                        next_index=buffer_map.next_index,
                     ),
                 )
 
             case _:
                 return ErrorState(f"Unknown State {p_state}")
+
+
+@dataclass
+class CancelTransition(ShareStateTransition):
+    child: ShareStateTransition
+    id: int
+
+    @override
+    def get_state(self) -> ShareState:
+        match p_state := self.child.get_state():
+            case ActiveState(buffer_map=buffer_map):
+                # if buffer_map is empty, cancel upstream observable
+                if len(buffer_map.mapping) == 1:
+                    return CompletedState()
+
+                n_mapping = buffer_map.mapping.copy()
+
+                # remove downstream observer from buffer_map
+                index = n_mapping[self.id]
+                del n_mapping[self.id]
+
+                if len(n_mapping) == 0:
+                    return CompletedState()
+
+                else:
+                    # clean up buffer_map
+                    if index == buffer_map.first_index:
+                        n_first_index = min(idx for idx in n_mapping.values())
+
+                    else:
+                        n_first_index = buffer_map.first_index
+
+                    # # cancel upstream
+                    # if index == buffer_map.next_index:
+                    #     n_cancelled_ids = p_state.cancelled_ids | {self.id}
+                    #
+                    # else:
+                    #     n_cancelled_ids = p_state.cancelled_ids
+
+                    n_buffer_map=buffer_map.copy(
+                        mapping=n_mapping,
+                        first_index=n_first_index,
+                    )
+
+                    return p_state.copy(
+                        buffer_map=n_buffer_map,
+                        # cancelled_ids=n_cancelled_ids,
+                    )
+
+            case _:
+                # share observable is terminated; don't do anything
+                return p_state

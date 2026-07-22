@@ -25,10 +25,12 @@ class ZipCancellable[U, V, E](Cancellable):
             self.shared.transition = transition
 
         match transition.get_state():
-            case CompletedState(assigned_ids):
+            case CompletedState(
+                assigned_ids=assigned_ids,
+            ):
                 certs = self.shared.certs + [certificate]
-                for id, idx in assigned_ids.items():
-                    self.cancellables[id].cancel(certs[idx])
+                for upstream_id, contcert_idx in assigned_ids.items():
+                    self.cancellables[upstream_id].cancel(certs[contcert_idx])
 
             case ErrorState(msg):
                 raise Exception(msg)

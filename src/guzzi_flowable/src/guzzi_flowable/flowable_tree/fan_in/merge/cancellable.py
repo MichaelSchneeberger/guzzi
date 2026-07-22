@@ -27,8 +27,8 @@ class MergeCancellable[U, E](Cancellable):
             case CompletedState(
                 assigned_ids=assigned_ids,
             ):
-                for upstream_id, contcert_id in assigned_ids.items():
-                    contcert = self.shared.certs[contcert_id]
+                for upstream_id, contcert_idx in assigned_ids.items():
+                    contcert = self.shared.certs[contcert_idx]
                     self.shared.cancellables[upstream_id].cancel(contcert)
 
             case ErrorState(msg):
