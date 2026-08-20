@@ -1,5 +1,5 @@
 from .cancellation import Cancellation
 
-all = [
+__all__ = [
     "Cancellation"
 ]

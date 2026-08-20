@@ -1,6 +1,7 @@
 from __future__ import annotations
 from abc import ABC, abstractmethod
-from logging import Logger
+
+from guzzi_contcert.error_trace import ErrorTrace, StackSummary
 
 
 class ContCert(ABC):
@@ -21,6 +22,9 @@ class ContCert(ABC):
         self,
         virtual_count: int,
         async_index: int,
-        lambda_trace_logger: Logger,
-    ) -> None: ...
+
+        # Stack Summary captured when creating the task that consumes ContCert
+        # In guzzi_scheduler, init_task captures the stack summary
+        stack: StackSummary,
+    ) -> None | ErrorTrace: ...
 

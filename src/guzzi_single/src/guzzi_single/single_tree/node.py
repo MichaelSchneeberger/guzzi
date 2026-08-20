@@ -5,9 +5,11 @@ from guzzi_contcert.typing import ContCert
 from guzzi_scheduler import init_trampoline, init_task
 from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
 
+from guzzi_single.cancellable import init_cancellation_state
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.state import State
-from guzzi_single.single_tree.subscribe_args import SubscribeArgs
+from guzzi_single.single_tree.base_state import BaseState
+from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
+from guzzi_single.single_tree.subscription_result import SubscriptionResult, init_subscription_result
 
 
 E = TypeVar("E", contravariant=True)
@@ -20,7 +22,7 @@ class SingleNode[S, A, U, E](ABC):
         state: S,
         observer: Observer[U, E],
         args: A,
-    ) -> tuple[S, ContCert]: ...
+    ) -> tuple[S, SubscriptionResult]: ...
 
     @abstractmethod
     def discover(self, state: S) -> S: ...
@@ -34,7 +36,7 @@ class SingleNode[S, A, U, E](ABC):
     ) -> S: ...
 
 
-class SingleLeave[S: State, A: SubscribeArgs, U, E](SingleNode[S, A, U, E], ABC):
+class SingleLeave[S: BaseState, A: BaseSubscribeArgs, U, E](SingleNode[S, A, U, E], ABC):
     @abstractmethod
     def _subscribe(
         self,
@@ -51,11 +53,12 @@ class SingleLeave[S: State, A: SubscribeArgs, U, E](SingleNode[S, A, U, E], ABC)
         state: S,
         observer: Observer[U, E],
         args: A,
-    ) -> tuple[S, ContCert]:
+    ) -> tuple[S, SubscriptionResult]:
+        cancellation = init_cancellation_state()
 
         def subscription_callable():
             trampoline = init_trampoline(
-                lambda_trace_logger=state.p_lambda_trace_logger
+                error_logger=state.p_error_logger
             )
 
             def trampoline_callable():
@@ -72,7 +75,7 @@ class SingleLeave[S: State, A: SubscribeArgs, U, E](SingleNode[S, A, U, E], ABC)
                     callable=trampoline_callable,
                     virtual_count=args.p_virtual_count,
                     async_index=args.p_async_index,
-                    cancellation=args.p_cancellation,
+                    cancellation=cancellation,
                 ),
             )
 
@@ -81,11 +84,14 @@ class SingleLeave[S: State, A: SubscribeArgs, U, E](SingleNode[S, A, U, E], ABC)
                 callable=subscription_callable,
                 virtual_count=args.p_virtual_count,
                 async_index=args.p_async_index,
-                cancellation=args.p_cancellation,
+                cancellation=cancellation,
             ),
         )
 
-        return state, cert
+        return state, init_subscription_result(
+            certificate=cert,
+            cancellable=cancellation,
+        )
 
     @override
     def discover(self, state: S) -> S:

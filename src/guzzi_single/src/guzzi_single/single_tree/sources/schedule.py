@@ -15,17 +15,19 @@ from guzzi_scheduler.typing import (
     Task,
 )
 
+from guzzi_single.cancellable import init_cancellation_state
 from guzzi_single.single_tree.notifications import init_on_success
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.state import State
+from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.node import SingleNode
-from guzzi_single.single_tree.subscribe_args import SubscribeArgs
+from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
+from guzzi_single.single_tree.subscription_result import SubscriptionResult, init_subscription_result
 
 
 type E = Never
 
 @dataclass(frozen=True)
-class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
+class ScheduleBase[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
     SingleNode[S, A, U, E], ABC
 ):
     @abstractmethod
@@ -56,15 +58,17 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
         self,
         state: S,
         observer: Observer[U, E],
-        args: SubscribeArgs,
-    ) -> tuple[S, ContCert]:
+        args: BaseSubscribeArgs,
+    ) -> tuple[S, SubscriptionResult]:
+        cancellation = init_cancellation_state()
+
         def item_task_callable():
             scheduler = self._get_scheduler(state.p_default_scheduler)
 
             def schedule_task_callable():
                 def inner_item_task_callable():
                     trampoline = gs.init_trampoline(
-                        lambda_trace_logger=state.p_lambda_trace_logger,
+                        error_logger=state.p_error_logger,
                     )
 
                     def trampoline_task_callable():
@@ -81,7 +85,7 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
                             callable=trampoline_task_callable,
                             virtual_count=args.p_virtual_count,
                             async_index=args.p_async_index,
-                            cancellation=args.p_cancellation,
+                            cancellation=cancellation,
                         ),
                     )
 
@@ -92,7 +96,7 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
 
                     case _:
                         item_scheduler = gs.init_trampoline(
-                            lambda_trace_logger=state.p_lambda_trace_logger,
+                            error_logger=state.p_error_logger,
                         )
 
                         cert = item_scheduler.schedule(
@@ -100,7 +104,7 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
                                 callable=inner_item_task_callable,
                                 virtual_count=args.p_virtual_count,
                                 async_index=args.p_async_index,
-                                cancellation=args.p_cancellation,
+                                cancellation=cancellation,
                             ),
                         )
                         return cert
@@ -111,7 +115,7 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
                     callable=schedule_task_callable,
                     virtual_count=args.p_virtual_count,
                     async_index=args.p_async_index,
-                    cancellation=args.p_cancellation,
+                    cancellation=cancellation,
                 ),
                 scheduler=scheduler,
             )
@@ -123,16 +127,19 @@ class ScheduleBase[S: State, A: SubscribeArgs, U: InstantScheduler](
                 callable=item_task_callable,
                 virtual_count=args.p_virtual_count,
                 async_index=args.p_async_index,
-                cancellation=args.p_cancellation,
+                cancellation=cancellation,
             ),
         )
-        return state, cert
+        return state, init_subscription_result(
+            certificate=cert,
+            cancellable=cancellation,
+        )
 
 
 
 
 @dataclass(frozen=True)
-class ScheduleOn[S: State, A: SubscribeArgs, U: InstantScheduler](
+class ScheduleOn[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
     ScheduleBase[S, A, U]
 ):
     scheduler: U
@@ -150,7 +157,7 @@ class ScheduleOn[S: State, A: SubscribeArgs, U: InstantScheduler](
         return scheduler.schedule(task)
 
 
-class init_schedule_on[S: State, A: SubscribeArgs]:
+class init_schedule_on[S: BaseState, A: BaseSubscribeArgs]:
     def __new__[U: InstantScheduler](
         cls,
         scheduler: U,
@@ -160,7 +167,7 @@ class init_schedule_on[S: State, A: SubscribeArgs]:
         )
 
 @dataclass(frozen=True)
-class Sleep[S: State, A: SubscribeArgs](
+class Sleep[S: BaseState, A: BaseSubscribeArgs](
     ScheduleBase[S, A, Scheduler]
 ):
     duetime: float
@@ -181,7 +188,7 @@ class Sleep[S: State, A: SubscribeArgs](
         )
 
 
-class init_sleep[S: State, A: SubscribeArgs]:
+class init_sleep[S: BaseState, A: BaseSubscribeArgs]:
     def __new__(
         cls,
         duetime: float,
@@ -191,7 +198,7 @@ class init_sleep[S: State, A: SubscribeArgs]:
         )
 
 @dataclass(frozen=True)
-class ScheduleRelative[S: State, A: SubscribeArgs, U: Scheduler](
+class ScheduleRelative[S: BaseState, A: BaseSubscribeArgs, U: Scheduler](
     ScheduleBase[S, A, U]
 ):
     duetime: float
@@ -213,7 +220,7 @@ class ScheduleRelative[S: State, A: SubscribeArgs, U: Scheduler](
         )
 
 
-class init_schedule_relative[S: State, A: SubscribeArgs]:
+class init_schedule_relative[S: BaseState, A: BaseSubscribeArgs]:
     def __new__[U: Scheduler](
         cls,
         scheduler: U,
@@ -226,7 +233,7 @@ class init_schedule_relative[S: State, A: SubscribeArgs]:
 
 
 @dataclass(frozen=True)
-class ScheduleAbsolute[S: State, A: SubscribeArgs, U: Scheduler](
+class ScheduleAbsolute[S: BaseState, A: BaseSubscribeArgs, U: Scheduler](
     ScheduleBase[S, A, U]
 ):
     duetime: datetime
@@ -248,7 +255,7 @@ class ScheduleAbsolute[S: State, A: SubscribeArgs, U: Scheduler](
         )
 
 
-class init_schedule_absolute[S: State, A: SubscribeArgs]:
+class init_schedule_absolute[S: BaseState, A: BaseSubscribeArgs]:
     def __new__[U: Scheduler](
         cls,
         scheduler: U,

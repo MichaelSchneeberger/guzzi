@@ -5,8 +5,8 @@ from logging import Logger
 from typing import Callable, override
 
 from guzzi_contcert.typing import ContCert
-from guzzi_lambdatrace import capture_composition_trace, format_lambda_trace
-from guzzi_lambdatrace.typing import CompositionTrace, LambdaTrace
+from guzzi_lambdatrace import capture_lambda_frame, format_lambda_trace
+from guzzi_lambdatrace.typing import LambdaFrame, LambdaTrace
 import guzzi_single as gs
 from guzzi_flowable.flowable_tree.notifications import (
     Notification,
@@ -117,7 +117,7 @@ class ReduceObserver[U, E](Observer[U, E]):
 class ReduceFlowable[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildFlowableNode[S, A, U, U, Err[E]]):
     child: FlowableNode[S, A, U, E]
     func: Callable[[U, U], U]
-    stack: CompositionTrace
+    stack: LambdaFrame
 
     @override
     def unsafe_subscribe(
@@ -134,7 +134,7 @@ class ReduceFlowable[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildFlowab
                 is_first=True,
                 acc=None,
                 lambda_trace=args.p_lambda_stack.append(self.stack),
-                lambda_trace_logger=state.p_lambda_trace_logger,
+                lambda_trace_logger=state.p_error_logger,
             ),
             args=args,
         )
@@ -158,5 +158,5 @@ def init_reduce_flowable[S: BaseState, A: BaseSubscribeArgs, U, E](
     return ReduceFlowable[S, A, U, E](
         child=child,
         func=func,
-        stack=capture_composition_trace(index=index + 1),
+        stack=capture_lambda_frame(index=index + 1),
     )

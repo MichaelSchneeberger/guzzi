@@ -6,7 +6,7 @@ from typing import Self
 from guzzi_scheduler.typing import LoopLikeScheduler, Scheduler
 
 
-class State(ABC):
+class BaseState(ABC):
     @property
     @abstractmethod
     def p_item_scheduler(self) -> LoopLikeScheduler:
@@ -15,8 +15,11 @@ class State(ABC):
         to ensure that no items are emitted before subscription terminated
         """
 
+    # @abstractmethod
+    # def update_item_scheduler(self, scheduler: LoopLikeScheduler) -> Self: ...
+
     @abstractmethod
-    def update_item_scheduler(self, scheduler: LoopLikeScheduler) -> Self: ...
+    def derive_flat_map_state(self, scheduler: LoopLikeScheduler) -> Self: ...
 
     @property
     @abstractmethod
@@ -24,9 +27,5 @@ class State(ABC):
 
     @property
     @abstractmethod
-    def p_lambda_trace_logger(self) -> Logger:
-        """
-        logs lambda trace in case an error occurs
-        only used if raise_immediately is False
-        """
+    def p_error_logger(self) -> Logger: ...
 

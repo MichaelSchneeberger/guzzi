@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from abc import ABC
 from dataclasses import dataclass
 
 
@@ -14,7 +13,7 @@ class ErrorState(MergeState):
 
 
 @dataclass(frozen=True)
-class ActiveState(MergeState, ABC):
+class ActiveState(MergeState):
     active_ids: set[int]
 
     # Upstream observable IDs (ID is given during subscription)
@@ -23,12 +22,12 @@ class ActiveState(MergeState, ABC):
 
 
 @dataclass(frozen=True)
-class RequestState(ActiveState, ABC):
+class RequestState(ActiveState):
     id: int
 
 
 @dataclass(frozen=True)
-class CompletedState(MergeState, ABC):
+class CompletedState(MergeState):
     assigned_ids: dict[int, int]
     received_ids: tuple[int, ...]
 

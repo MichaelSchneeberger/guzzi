@@ -20,6 +20,7 @@ from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import FlowableNode, SingleChildFlowableNode
 from guzzi_flowable.flowable_tree.fan_out.share.shared_memory import ShareSharedMemory
 from guzzi_flowable.flowable_tree.fan_out.share.observer import ShareObserver
+from guzzi_scheduler.typing import LoopLikeScheduler
 
 
 class ShareFlowableState(BaseState, ABC):
@@ -56,15 +57,20 @@ class ShareFlowableState(BaseState, ABC):
         This dictionary is modified during the subscription of a Flowable.
         """
 
-    @abstractmethod
-    def update_shared_flowable_data[A: BaseSubscribeArgs, U, E](
-        self,
-        flowable_count: dict[ShareFlowableNode[Self, A, U, E], int] | None = None,
-        virtual_count: dict[ShareFlowableNode[Self, A, U, E], int] | None = None,
-        async_index: dict[ShareFlowableNode[Self, A, U, E], int] | None = None,
-        share_observers: tuple[ShareFlowableNode[Self, A, U, E], ShareObserver[U, E]]
-        | None = None,
-    ) -> Self: ...
+    def flatten(self, scheduler: LoopLikeScheduler) -> Self:
+        state = self.update_item_scheduler(scheduler)
+        return state.update_
+        # state = self.update_
+
+    # @abstractmethod
+    # def update_shared_flowable_data[A: BaseSubscribeArgs, U, E](
+    #     self,
+    #     flowable_count: dict[ShareFlowableNode[Self, A, U, E], int] | None = None,
+    #     virtual_count: dict[ShareFlowableNode[Self, A, U, E], int] | None = None,
+    #     async_index: dict[ShareFlowableNode[Self, A, U, E], int] | None = None,
+    #     share_observers: tuple[ShareFlowableNode[Self, A, U, E], ShareObserver[U, E]]
+    #     | None = None,
+    # ) -> Self: ...
 
 
 S = TypeVar("S", contravariant=True)
@@ -157,7 +163,7 @@ class ShareFlowableNode[S: ShareFlowableState, A: BaseSubscribeArgs, U, E](
                 first_index=0,
                 buffer=deque(),
                 stacks=tuple(),
-                lambda_trace_logger=state.p_lambda_trace_logger,
+                lambda_trace_logger=state.p_error_logger,
             )
 
             share_observer = ShareObserver(
@@ -202,7 +208,7 @@ class ShareFlowableNode[S: ShareFlowableState, A: BaseSubscribeArgs, U, E](
         cert, shared.cert = guzzi_contcert.take(
             cert=shared.cert,
             virtual_count=args.p_virtual_count,
-            lambda_trace_logger=state.p_lambda_trace_logger,
+            lambda_trace_logger=state.p_error_logger,
         )
 
         return n_state, SubscriptionResult(

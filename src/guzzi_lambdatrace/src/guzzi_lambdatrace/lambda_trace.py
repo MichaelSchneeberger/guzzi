@@ -33,43 +33,10 @@ class StackTrace:
         return "\n".join(lines[::-1])
 
 
-@dataclass(frozen=True)
-class CompositionTrace:
-    stack: StackTrace
-    package_root: str
-
-    def format(self, name: str | None):
-        return self.stack.format(name)
-
-@dataclass(frozen=True)
-class LambdaTrace:
-    stacks: tuple[CompositionTrace, ...]
-
-    def format(self):
-        def gen_trace_stack_lines():
-            name = None
-            for stack in self.stacks:
-                yield stack.format(name)
-                yield "  ~~~~~~"
-                name = stack.package_root
-
-        return "\n".join(gen_trace_stack_lines())
-
-    def append(self, stack: CompositionTrace):
-        return LambdaTrace(self.stacks + (stack,))
-
-
-def init_empty_lambda_trace():
-    return LambdaTrace(stacks=tuple())
-
-
 def stack_trace_from_frames(
     stack_summary: Iterable[traceback.FrameSummary],
 ) -> StackTrace:
     def gen_frames():
-        # Slice call stack to exclude internal library wrappers:
-        # 1. extract_stack
-        # 2. capture_stack_trace
         for obj in stack_summary:
             yield StackFrame(
                 filename=obj.filename,
@@ -85,9 +52,44 @@ def stack_trace_from_frames(
     )
 
 
-def capture_composition_trace(
+# def capture_stack_trace(
+#     index: int | None = None,
+# ) -> StackTrace:
+#     if index is None:
+#         index = 0
+#
+#     def gen_frames():
+#         # Slice call stack to exclude internal library wrappers:
+#         # 1. extract_stack
+#         # 2. capture_stack_trace
+#         for obj in traceback.extract_stack()[: -index - 3]:
+#             yield StackFrame(
+#                 filename=obj.filename,
+#                 lineno=obj.lineno,
+#                 name=obj.name,
+#                 line=obj.line,
+#             )
+#
+#     frames = tuple(gen_frames())
+#
+#     return StackTrace(
+#         frames=frames,
+#     )
+
+
+@dataclass(frozen=True)
+class LambdaFrame:
+    stack: StackTrace
+    package_root: str
+
+    def format(self, name: str | None):
+        return self.stack.format(name)
+
+
+
+def capture_lambda_frame(
     index: int | None = None,
-) -> CompositionTrace:
+) -> LambdaFrame:
 
     if index is None:
         index = 0
@@ -107,27 +109,77 @@ def capture_composition_trace(
         stack_summary=traceback.extract_stack()[: -index - 1],
     )
 
-    return CompositionTrace(
+    return LambdaFrame(
         package_root=str(package_root),
         stack=stack,
     )
 
 
-def format_lambda_trace(
-    # msg: str,
+@dataclass(frozen=True)
+class LambdaTrace:
+    stacks: tuple[LambdaFrame, ...]
+
+    def format(self):
+        def gen_trace_stack_lines():
+            name = None
+            for stack in self.stacks:
+                yield stack.format(name)
+                yield "  ~~~~~~"
+                name = stack.package_root
+
+        return "\n".join(gen_trace_stack_lines())
+
+    def append(self, stack: LambdaFrame):
+        return LambdaTrace(self.stacks + (stack,))
+
+
+def init_empty_lambda_trace():
+    return LambdaTrace(stacks=tuple())
+
+
+
+@dataclass(frozen=True)
+class LambdaTraceError:
+    exception: Exception
+    lambda_trace: LambdaTrace
+
+    def format(self):
+        stack = stack_trace_from_frames(
+            stack_summary=traceback.extract_tb(self.exception.__traceback__)
+        )
+
+        def gen_lambda_stack():
+            yield "Lambda Traceback:\n"
+            yield self.lambda_trace.format()
+            yield "\n"
+            yield stack.format(self.lambda_trace.stacks[-1].package_root)
+
+        return "".join(gen_lambda_stack())
+
+
+def capture_lambda_trace_error(
     exception: Exception,
-    lambda_stack: LambdaTrace,
-    # filter: Callable[[str], bool] | None = None,
-) -> str:
-    stack = stack_trace_from_frames(
-        stack_summary=traceback.extract_tb(exception.__traceback__)
+    lambda_trace: LambdaTrace,
+):
+    return LambdaTraceError(
+        exception=exception,
+        lambda_trace=lambda_trace,
     )
 
-    def gen_lambda_stack():
-        yield "Lambda Traceback:\n"
-        yield lambda_stack.format()
-        yield "\n"
-        yield stack.format(lambda_stack.stacks[-1].package_root)
 
-    return "".join(gen_lambda_stack())
-
+# def format_lambda_trace(
+#     exception: Exception,
+#     lambda_stack: LambdaTrace,
+# ) -> str:
+#     stack = stack_trace_from_frames(
+#         stack_summary=traceback.extract_tb(exception.__traceback__)
+#     )
+#
+#     def gen_lambda_stack():
+#         yield "Lambda Traceback:\n"
+#         yield lambda_stack.format()
+#         yield "\n"
+#         yield stack.format(lambda_stack.stacks[-1].package_root)
+#
+#     return "".join(gen_lambda_stack())
+#

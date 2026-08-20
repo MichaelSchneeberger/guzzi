@@ -6,7 +6,6 @@ from typing import override
 import guzzi_contcert
 from guzzi_contcert.typing import ContCert
 
-from guzzi_flowable.cancellable import CancellationState
 from guzzi_flowable.flowable_tree.observer import Observer
 from guzzi_flowable.flowable_tree.notifications import (
     Notification,
@@ -40,7 +39,7 @@ import guzzi_scheduler
 class ShareObserver[U, E](Observer[U, E]):
     shared: ShareSharedMemory[U, E]
     request_observers: dict[int, ShareRequestObserver[U, E]]
-    cancellations: dict[int, CancellationState]
+    # cancellations: dict[int, CancellationState]
 
     @override
     def notify(

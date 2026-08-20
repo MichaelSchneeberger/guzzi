@@ -20,11 +20,11 @@ class _Returned(_Instructions): ...
 
 
 class do:
-    def __new__(cls, *args, **kwargs):
-        # Support @do without parentheses
-        if len(args) == 1 and callable(args[0]) and not kwargs:
-            return cls()(args[0])
-        return super().__new__(cls)
+    # def __new__(cls, *args, **kwargs):
+    #     # Support @do without parentheses
+    #     if len(args) == 1 and callable(args[0]) and not kwargs:
+    #         return cls()(args[0])
+    #     return super().__new__(cls)
 
     def __init__(
         self,

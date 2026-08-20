@@ -5,8 +5,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
 from typing import Never, override
 
+from guzzi_flowable.flowable_tree.request_observer import RequestObserver
 from guzzi_scheduler.typing import Trampoline, LoopLikeScheduler
-from guzzi_single.typing import Observer as SingleObserver
 
 
 @dataclass
@@ -25,7 +25,7 @@ class OnNext[U](ABC):
 
     @property
     @abstractmethod
-    def p_observer(self) -> SingleObserver[None, Never]: ...
+    def p_observer(self) -> RequestObserver[None, Never]: ...
 
     @abstractmethod
     def update_item[V](self, item: V) -> OnNext[V]: ...
@@ -83,7 +83,7 @@ class OnNextImpl[U](OnNext[U]):
     item: U
     trampoline: Trampoline
     item_scheduler: LoopLikeScheduler
-    observer: SingleObserver[None, Never]
+    observer: RequestObserver[None, Never]
 
     @property
     @override
@@ -102,7 +102,7 @@ class OnNextImpl[U](OnNext[U]):
 
     @property
     @override
-    def p_observer(self) -> SingleObserver[None, Never]:
+    def p_observer(self) -> RequestObserver[None, Never]:
         return self.observer
 
     @override
@@ -114,7 +114,7 @@ def init_on_next[U](
     item: U,
     trampoline: Trampoline,
     item_scheduler: LoopLikeScheduler,
-    observer: SingleObserver[None, Never],
+    observer: RequestObserver[None, Never],
 ) -> OnNext[U]:
     return OnNextImpl(
         item=item,
@@ -221,27 +221,3 @@ def init_on_error[E](
         item_scheduler=item_scheduler,
     )
 
-
-# @dataclass(frozen=True)
-# class OnNextArg[U]:
-#     item: U
-#     trampoline: Trampoline
-#     scheduler: LoopLikeScheduler
-#     observer: SingleObserver[None]
-#
-#
-# @dataclass(frozen=True)
-# class OnNextAndCompleteArg[U]:
-#     item: U
-#     trampoline: Trampoline
-#
-#
-# @dataclass(frozen=True)
-# class OnCompletedArg:
-#     trampoline: Trampoline
-#
-#
-# @dataclass(frozen=True)
-# class OnErrorArg[E: Exception]:
-#     exception: E
-#     trampoline: Trampoline

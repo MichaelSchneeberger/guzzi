@@ -2,6 +2,8 @@ from dataclasses import dataclass, field
 import datetime
 from typing import Callable
 
+from guzzi_contcert import capture_stack_summary
+from guzzi_contcert.error_trace import StackSummary
 from guzzi_contcert.typing import ContCert
 
 from guzzi_scheduler.cancellation import Cancellation
@@ -13,6 +15,7 @@ class Task:
     virtual_count: int = field(compare=False)
     async_index: int = field(compare=False)
     cancellation: Cancellation | None = field(compare=False)
+    stack: StackSummary
 
 
 def init_task(
@@ -26,6 +29,7 @@ def init_task(
         virtual_count=virtual_count,
         async_index=async_index,
         cancellation=cancellation,
+        stack=capture_stack_summary(),
     )
 
 

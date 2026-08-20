@@ -69,7 +69,7 @@ class AsyncShareFlowableNode[S: BaseState, A: AsyncShareSubscribeArgs, U, E](
             result.certificate,
             1,
             stacks=tuple(),
-            lambda_trace_logger=state.p_lambda_trace_logger,
+            lambda_trace_logger=state.p_error_logger,
         )
         # print(args.p_async_index)
 
@@ -82,7 +82,7 @@ class AsyncShareFlowableNode[S: BaseState, A: AsyncShareSubscribeArgs, U, E](
             cancellable=result.cancellable,
             async_translation=contcert.init_async_index_translation(
                 cert=cert1,
-                lambda_trace_logger=state.p_lambda_trace_logger,
+                lambda_trace_logger=state.p_error_logger,
             ),
             cert=contcert.empty_cert(
                 async_index=args.p_async_index,
@@ -94,7 +94,7 @@ class AsyncShareFlowableNode[S: BaseState, A: AsyncShareSubscribeArgs, U, E](
             first_index=0,
             buffer=deque(),
             stacks=tuple(),
-            lambda_trace_logger=state.p_lambda_trace_logger,
+            lambda_trace_logger=state.p_error_logger,
         )
         share_observer.shared = shared
 

@@ -1,68 +1,45 @@
-
-
 from dataclasses import dataclass, replace
 import logging
 from logging import Logger
 from typing import Self, override
 
+from guzzi_contcert.errors import ErrorTrace
 from guzzi_contcert.typing import ContCert
 
 from guzzi_lambdatrace import init_empty_lambda_trace
 import guzzi_scheduler as gs
-from guzzi_scheduler.typing import ContainedEventLoopScheduler, LoopLikeScheduler, Scheduler
+from guzzi_scheduler.typing import (
+    ContainedEventLoopScheduler,
+    LoopLikeScheduler,
+    Scheduler,
+)
 
 from guzzi_single.single_tree.notifications import Notification, OnError, OnSuccess
-from guzzi_single.single_tree.state import State
+from guzzi_single.single_tree.base_state import BaseState, BaseStateImpl
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.subscribe_args import SubscribeArgs, init_subscribe_args
+from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs, init_subscribe_args
 
 
-@dataclass
-class StateImpl(State):
-    item_scheduler: ContainedEventLoopScheduler
-    default_scheduler: Scheduler
-    lambda_trace_logger: Logger
 
-    @property
-    @override
-    def p_item_scheduler(self) -> LoopLikeScheduler:
-        return self.item_scheduler
-
-    @property
-    @override
-    def p_default_scheduler(self) -> Scheduler:
-        return self.default_scheduler
-
-    @property
-    @override
-    def p_lambda_trace_logger(self) -> Logger:
-        return self.lambda_trace_logger
-
-    @override
-    def update_item_scheduler(self, scheduler: LoopLikeScheduler) -> Self:
-        return replace(self, item_scheduler=scheduler)
-
-type E = Exception
-
-def run[U](
-    source: SingleNode[State, SubscribeArgs, U, E],
+def run[U, E](
+    source: SingleNode[BaseState, BaseSubscribeArgs, U, E],
     async_index: int | None = None,
-    lambda_trace_logger: Logger | None = None,
-) -> U:
+    error_logger: Logger | None = None,
+) -> U | E:
     if async_index is None:
         async_index = 1
 
-    if lambda_trace_logger is None:
-        lambda_trace_logger = logging.getLogger("LambdaTrace")
-        lambda_trace_logger.setLevel(logging.DEBUG)
+    if error_logger is None:
+        error_logger = logging.getLogger("LambdaTrace")
+        error_logger.setLevel(logging.DEBUG)
 
     scheduler = gs.init_contained_event_loop_scheduler(
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
         async_index=async_index,
     )
     trampoline = gs.init_trampoline(
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
     )
 
     virtual_count = 1
@@ -76,28 +53,29 @@ def run[U](
             match notification:
                 case OnSuccess():
                     received_item.append(notification.p_item)
-                    scheduler.stop()
-                    return scheduler.acquire_certificate(
-                        virtual_count=virtual_count,
-                    )
 
                 case OnError():
                     received_exception.append(notification.p_exception)
-                    scheduler.stop()
-                    return scheduler.acquire_certificate(
-                        virtual_count=virtual_count,
-                    )
 
-    state = StateImpl(
-        lambda_trace_logger=lambda_trace_logger,
+            scheduler.stop()
+            match result := scheduler.acquire_certificate(
+                virtual_count=virtual_count,
+            ):
+                case ErrorTrace():
+                    raise Exception(result.format())
+                case _:
+                    return result
+
+    state = BaseStateImpl(
+        error_logger=error_logger,
         default_scheduler=scheduler,
         item_scheduler=scheduler,
     )
 
     def scheduler_callable():
 
-        def trampoline_callable():
-            _, cert = source.subscribe(
+        def trampoline_callable() -> ContCert:
+            _, result = source.subscribe(
                 state=state,
                 observer=MainObserver(),
                 args=init_subscribe_args(
@@ -107,7 +85,7 @@ def run[U](
                 ),
             )
 
-            return cert
+            return result.certificate
 
         task = gs.init_task(
             callable=trampoline_callable,
@@ -129,6 +107,6 @@ def run[U](
     )
 
     if received_exception:
-        raise received_exception[0]
+        return received_exception[0]
 
     return received_item[0]

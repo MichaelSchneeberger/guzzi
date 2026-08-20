@@ -1,10 +1,14 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
-from logging import Logger
 from threading import Lock
 from typing import override
 
-from guzzi_contcert.utils import StackSummary, capture_stack_summary, format_paired_traceback
+from guzzi_contcert.error_trace import (
+    ErrorTrace,
+    StackSummary,
+    capture_stack_summary,
+    capture_paired_error_trace,
+)
 from guzzi_contcert.contcert import ContCert
 
 
@@ -15,34 +19,33 @@ class AtomicContCert(ContCert):
     async_index: int
     lock: Lock = field(repr=False)
     consumed: bool
- 
+
     @override
     def consume(
         self,
         virtual_count: int,
         async_index: int,
-        lambda_trace_logger: Logger,
-    ) -> None:
-
+        stack: StackSummary,
+    ) -> None | ErrorTrace:
         # check virtual_count match
         if virtual_count != self.virtual_count:
             error_msg = f"The provided virtual_count {virtual_count} does not match the certificate virtual count {self.virtual_count}."
-            tb = format_paired_traceback(
+            tb = capture_paired_error_trace(
                 msg=error_msg,
-                stack=self.stack,
+                stack_1=self.stack,
+                stack_2=stack,
             )
-            lambda_trace_logger.error(tb)
-            raise Exception(error_msg)
+            return tb
 
         # check async_index match
         if async_index != self.async_index:
             error_msg = f"The provided async_index {async_index} does not match the certificate async_index {self.async_index}."
-            tb = format_paired_traceback(
+            tb = capture_paired_error_trace(
                 msg=error_msg,
-                stack=self.stack,
+                stack_1=self.stack,
+                stack_2=stack,
             )
-            lambda_trace_logger.error(tb)
-            raise Exception(error_msg)
+            return tb
 
         with self.lock:
             s_consumed = self.consumed
@@ -50,12 +53,12 @@ class AtomicContCert(ContCert):
 
         if s_consumed:
             error_msg = "The certificate has already been verified."
-            tb = format_paired_traceback(
+            tb = capture_paired_error_trace(
                 msg=error_msg,
-                stack=self.stack,
+                stack_1=self.stack,
+                stack_2=stack,
             )
-            lambda_trace_logger.error(tb)
-            raise Exception(error_msg)
+            return tb
 
     """ Implement abstract methods from guzzi_contcert """
 
@@ -86,6 +89,7 @@ def init_atomic_contcert(
         lock=Lock(),
         consumed=False,
     )
+
 
 def init_empty_contcert(
     async_index: int,

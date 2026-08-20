@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from dataclasses import dataclass, replace
-from typing import Callable, override
+from typing import Callable, Self, TypeVar, override
 
 from guzzi_lambdatrace import init_empty_lambda_trace
 from guzzi_lambdatrace.typing import LambdaTrace
@@ -12,12 +12,15 @@ from guzzi_contcert.typing import ContCert
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.operations.flat_map import init_flat_map
 from guzzi_single.single_tree.node import SingleNode, SingleChildSingleNode
-from guzzi_single.single_tree.state import State
-from guzzi_single.single_tree.subscribe_args import SubscribeArgs
+from guzzi_single.single_tree.base_state import BaseState
+from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 
+
+# E = TypeVar("E", covariant=True)
+# E1 = TypeVar("E1", contravariant=True)
 
 @dataclass(frozen=True)
-class Single[S: State, A: SubscribeArgs, U, E](SingleChildSingleNode[S, A, U, U, E, E]):
+class Single[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildSingleNode[S, A, U, U, E, E]):
     child: SingleNode[S, A, U, E]
 
     # used for the donotation.do notation
@@ -36,10 +39,6 @@ class Single[S: State, A: SubscribeArgs, U, E](SingleChildSingleNode[S, A, U, U,
         args: A,
     ) -> tuple[S, ContCert]:
         return self.p_child.subscribe(state=state, observer=observer, args=args)
-
-    # @override
-    # def traverse(self, state: S) -> tuple[S, int]:
-    #     return self.p_child.discover(state)
 
     """ Operations """
 
@@ -93,7 +92,7 @@ class Single[S: State, A: SubscribeArgs, U, E](SingleChildSingleNode[S, A, U, U,
         return self.child
 
 
-def init_single[S: State, A: SubscribeArgs, U, E](
+def init_single[S: BaseState, A: BaseSubscribeArgs, U, E](
     child: SingleNode[S, A, U, E],
 ) -> Single[S, A, U, E]:
     return Single(

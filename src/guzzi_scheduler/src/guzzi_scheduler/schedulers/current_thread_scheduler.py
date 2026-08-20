@@ -160,7 +160,7 @@ class ScheduleDelayedTransition(CurrentThreadTransition):
 
 @dataclass
 class CurrentThreadScheduler(LoopLikeScheduler, Scheduler):
-    lambda_trace_logger: Logger
+    error_logger: Logger
     condition: Condition
     immediate_tasks: deque[Task]
     delayed_tasks_lock: Lock
@@ -329,13 +329,13 @@ class CurrentThreadScheduler(LoopLikeScheduler, Scheduler):
 
     @property
     @override
-    def p_lambda_trace_logger(self) -> Logger:
-        return self.lambda_trace_logger
+    def p_error_logger(self) -> Logger:
+        return self.error_logger
 
 
-def init_current_thread_scheduler(lambda_trace_logger: Logger):
+def init_current_thread_scheduler(error_logger: Logger):
     return CurrentThreadScheduler(
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
         condition=Condition(),
         transition=FromStateTransition(state=idle_state),
         immediate_tasks=deque(),

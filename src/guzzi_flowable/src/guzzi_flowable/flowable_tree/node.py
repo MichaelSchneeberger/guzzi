@@ -10,7 +10,7 @@ from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
 
 A = TypeVar("A", contravariant=True)
 
-# when E1 is a subtype of E2 (i.e., E1 > E2), then
+# when E1 is a supertype of E2 (i.e., E1 > E2, E2 can be assigned to E1), then
 #   Flowable[E1] can be assigned to Flowable[E2] (Flowable[E2] > Flowable[E1])
 # For example, Flowable[E | Exception] can be assigned to Flowable[E]
 #   because (E | Exception) > E

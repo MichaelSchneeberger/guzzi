@@ -10,6 +10,7 @@ from typing import override
 import guzzi_contcert as gc
 from guzzi_contcert.contcert import ContCert
 
+from guzzi_contcert.errors import ErrorTrace
 from guzzi_scheduler.contcert_provider import ContCertProvider
 from guzzi_scheduler.loop_like_scheduler import LoopLikeScheduler
 from guzzi_scheduler.task import Task
@@ -35,7 +36,7 @@ class Terminated(TrampolineState): ...
 
 @dataclass
 class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
-    lambda_trace_logger: Logger
+    error_logger: Logger
     deque: deque[Task]
     state_lock: Lock
     state: TrampolineState
@@ -82,19 +83,12 @@ class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
             async_index=task.async_index,
         )
 
-    # """ Implement abstract methods from async_indexProvider """
-    #
-    # @property
-    # @override
-    # def p_min_async_index_capability(self) -> int:
-    #     return 0
-
     """ Implement abstract methods from InstantScheduler """
 
     @property
     @override
-    def p_lambda_trace_logger(self) -> Logger:
-        return self.lambda_trace_logger
+    def p_error_logger(self) -> Logger:
+        return self.error_logger
 
 
 @dataclass()
@@ -122,9 +116,9 @@ class Trampoline(TrampolineSchedulerBase):
         return cert
 
 
-def init_trampoline(lambda_trace_logger: Logger):
+def init_trampoline(error_logger: Logger):
     return Trampoline(
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
         deque=deque(),
         state_lock=Lock(),
         state=Initial(),
@@ -164,8 +158,8 @@ class ContainedTrampoline(ContCertProvider, TrampolineSchedulerBase):
 
     @property
     @override
-    def p_lambda_trace_logger(self) -> Logger:
-        return self.lambda_trace_logger
+    def p_error_logger(self) -> Logger:
+        return self.error_logger
 
     """ Implement abstract methods from guzzi_contcertProvider """
 
@@ -185,11 +179,11 @@ class ContainedTrampoline(ContCertProvider, TrampolineSchedulerBase):
 
 
 def init_contained_trampoline(
-    lambda_trace_logger: Logger,
+    error_logger: Logger,
     async_index: int,
 ):
     return ContainedTrampoline(
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
         provider_lock=Lock(),
         provider_cert=gc.init_empty_contcert(async_index=async_index),
         deque=deque(),

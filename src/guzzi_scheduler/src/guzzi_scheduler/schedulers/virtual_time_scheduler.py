@@ -329,7 +329,7 @@ class VirtualTimeSchedulerBase(Scheduler):
     start_datetime: datetime.datetime
     # The current time of the virtual scheduler
     time: float
-    lambda_trace_logger: Logger
+    error_logger: Logger
     transition_lock: Lock
     transition: VirtualSchedulerTransition
     immediate_tasks: deque[Task]
@@ -340,7 +340,7 @@ class VirtualTimeSchedulerBase(Scheduler):
     # def start(self, cert: ContCert):
     #     async_index_translation = init_async_index_translation(
     #         cert=cert,
-    #         lambda_trace_logger=self.lambda_trace_logger,
+    #         error_logger=self.error_logger,
     #     )
     #
     #     transition = StartTransition(
@@ -423,7 +423,7 @@ class VirtualTimeSchedulerBase(Scheduler):
 
                     self.async_index_translation.decrease(
                         cert=cert,
-                        lambda_trace_logger=self.p_lambda_trace_logger,
+                        error_logger=self.p_error_logger,
                     )
 
                 case DelayedTaskPending():
@@ -527,7 +527,7 @@ class VirtualTimeSchedulerBase(Scheduler):
                 pass
 
         return self.async_index_translation.increase(
-            lambda_trace_logger=self.lambda_trace_logger,
+            error_logger=self.error_logger,
             virtual_count=task.virtual_count,
             async_index=task.async_index,
         )
@@ -565,7 +565,7 @@ class VirtualTimeSchedulerBase(Scheduler):
                 pass
 
         return self.async_index_translation.increase(
-            lambda_trace_logger=self.lambda_trace_logger,
+            error_logger=self.error_logger,
             virtual_count=task.virtual_count,
             async_index=task.async_index,
         )
@@ -594,8 +594,8 @@ class VirtualTimeSchedulerBase(Scheduler):
 
     @property
     @override
-    def p_lambda_trace_logger(self) -> Logger:
-        return self.lambda_trace_logger
+    def p_error_logger(self) -> Logger:
+        return self.error_logger
 
 
 @dataclass
@@ -603,7 +603,7 @@ class VirtualTimeScheduler(VirtualTimeSchedulerBase):
     def start(self, cert: ContCert):
         async_index_translation = init_async_index_translation(
             cert=cert,
-            lambda_trace_logger=self.lambda_trace_logger,
+            error_logger=self.error_logger,
         )
 
         transition = StartTransition(
@@ -633,11 +633,11 @@ class VirtualTimeScheduler(VirtualTimeSchedulerBase):
                 pass
 
 
-def init_virtual_time_scheduler(lambda_trace_logger: Logger):
+def init_virtual_time_scheduler(error_logger: Logger):
     return VirtualTimeScheduler(
         start_datetime=datetime.datetime.now(),
         time=0,
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
         transition_lock=Lock(),
         transition=FromStateTransition(state=Initial()),
         immediate_tasks=deque(),
@@ -649,14 +649,14 @@ def init_virtual_time_scheduler(lambda_trace_logger: Logger):
 
 @dataclass
 class ContainedVirtualTimeScheduler(ContCertProvider, VirtualTimeSchedulerBase):
-    lambda_trace_logger: Logger
+    error_logger: Logger
     provider_lock: Lock
     provider_cert: ContCert
 
     def start_and_schedule(self, cert: ContCert, task: Task):
         async_index_translation = init_async_index_translation(
             cert=cert,
-            lambda_trace_logger=self.lambda_trace_logger,
+            error_logger=self.error_logger,
         )
 
         transition = StartTransition(
@@ -693,8 +693,8 @@ class ContainedVirtualTimeScheduler(ContCertProvider, VirtualTimeSchedulerBase):
 
     @property
     @override
-    def p_lambda_trace_logger(self) -> Logger:
-        return self.lambda_trace_logger
+    def p_error_logger(self) -> Logger:
+        return self.error_logger
 
     """ Implement abstract methods from guzzi_contcertProvider """
 
@@ -714,12 +714,12 @@ class ContainedVirtualTimeScheduler(ContCertProvider, VirtualTimeSchedulerBase):
 
 
 def init_contained_virtual_time_scheduler(
-    lambda_trace_logger: Logger, async_index: int
+    error_logger: Logger, async_index: int
 ):
     return ContainedVirtualTimeScheduler(
         start_datetime=datetime.datetime.now(),
         time=0,
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
         transition_lock=Lock(),
         transition=FromStateTransition(state=Initial()),
         immediate_tasks=deque(),

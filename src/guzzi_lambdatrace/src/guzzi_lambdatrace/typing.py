@@ -1,11 +1,15 @@
 from .lambda_trace import (
     StackFrame,
-    CompositionTrace,
+    StackTrace,
+    LambdaFrame,
     LambdaTrace,
+    LambdaTraceError,
 )
 
 __all__ = [
     "StackFrame",
-    "CompositionTrace",
+    "StackTrace",
+    "LambdaFrame",
     "LambdaTrace",
+    "LambdaTraceError",
 ]

@@ -19,8 +19,8 @@ from guzzi_flowable.flowable_tree.observer import Observer
 from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import FlowableNode, SingleChildFlowableNode
-from guzzi_lambdatrace import capture_composition_trace, format_lambda_trace
-from guzzi_lambdatrace.typing import CompositionTrace, LambdaTrace
+from guzzi_lambdatrace import capture_lambda_frame, format_lambda_trace
+from guzzi_lambdatrace.typing import LambdaFrame, LambdaTrace
 
 
 type Err[E] = E | Exception
@@ -117,7 +117,7 @@ class TapFlowable[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildFlowableN
     on_next_and_complete: Callable[[U], None] | None
     on_completed: Callable[[], None] | None
     on_error: Callable[[E], None] | None
-    stack: CompositionTrace
+    stack: LambdaFrame
 
     @override
     def unsafe_subscribe(
@@ -135,7 +135,7 @@ class TapFlowable[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildFlowableN
                 on_completed_func=self.on_completed,
                 on_error_func=self.on_error,
                 lambda_trace=args.p_lambda_stack.append(self.stack),
-                lambda_trace_logger=state.p_lambda_trace_logger,
+                lambda_trace_logger=state.p_error_logger,
             ),
             args=args,
         )
@@ -165,5 +165,5 @@ def init_tap_flowable[S: BaseState, A: BaseSubscribeArgs, U, E](
         on_next_and_complete=on_next_and_complete,
         on_completed=on_completed,
         on_error=on_error,
-        stack=capture_composition_trace(index=index + 1),
+        stack=capture_lambda_frame(index=index + 1),
     )

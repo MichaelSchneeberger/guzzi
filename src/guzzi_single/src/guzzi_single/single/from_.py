@@ -13,13 +13,13 @@ from guzzi_single.single_tree.sources.schedule import (
     init_schedule_on,
     init_schedule_relative,
 )
-from guzzi_single.single_tree.state import State
+from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.sources.from_value import init_from_value
-from guzzi_single.single_tree.subscribe_args import SubscribeArgs
+from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single.single import Single, init_single
 
 
-class from_value[S: State = State, A: SubscribeArgs = SubscribeArgs]:
+class from_value[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeArgs]:
     def __new__[U](
         cls,
         value: U,
@@ -31,7 +31,7 @@ class from_value[S: State = State, A: SubscribeArgs = SubscribeArgs]:
         )
 
 
-class get_default_scheduler[S: State = State, A: SubscribeArgs = SubscribeArgs]:
+class get_default_scheduler[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeArgs]:
     def __new__(
         cls,
     ) -> Single[S, A, Scheduler, Never]:
@@ -40,7 +40,7 @@ class get_default_scheduler[S: State = State, A: SubscribeArgs = SubscribeArgs]:
         )
 
 
-class get_trampoline[S: State = State, A: SubscribeArgs = SubscribeArgs]:
+class get_trampoline[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeArgs]:
     def __new__(
         cls,
     ) -> Single[S, A, Trampoline, Never]:
@@ -49,7 +49,7 @@ class get_trampoline[S: State = State, A: SubscribeArgs = SubscribeArgs]:
         )
 
 
-def schedule_on[S: State, A: SubscribeArgs](
+def schedule_on[S: BaseState, A: BaseSubscribeArgs](
     scheduler: InstantScheduler,
 ) -> Single[S, A, InstantScheduler, Exception]:
     return init_single(
@@ -59,7 +59,7 @@ def schedule_on[S: State, A: SubscribeArgs](
     )
 
 
-def sleep[S: State, A: SubscribeArgs, E](
+def sleep[S: BaseState, A: BaseSubscribeArgs, E](
     duetime: float,
 ) -> Single[S, A, Scheduler, Exception]:
     return init_single(
@@ -69,7 +69,7 @@ def sleep[S: State, A: SubscribeArgs, E](
     )
 
 
-def schedule_relative[S: State, A: SubscribeArgs](
+def schedule_relative[S: BaseState, A: BaseSubscribeArgs](
     duetime: float,
     scheduler: Scheduler,
 ) -> Single[S, A, Scheduler, Never]:
@@ -81,7 +81,7 @@ def schedule_relative[S: State, A: SubscribeArgs](
     )
 
 
-def schedule_absolute[S: State, A: SubscribeArgs, E](
+def schedule_absolute[S: BaseState, A: BaseSubscribeArgs, E](
     duetime: datetime,
     scheduler: Scheduler,
 ) -> Single[S, A, Scheduler, Exception]:

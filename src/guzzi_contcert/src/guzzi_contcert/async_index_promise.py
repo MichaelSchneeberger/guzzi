@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from logging import Logger
 from threading import Lock
 
-from guzzi_contcert.utils import StackSummary, capture_stack_summary, format_paired_traceback
-from guzzi_contcert.atomiccontcert import init_atomic_contcert
+from guzzi_contcert.error_trace import (
+    StackSummary,
+    capture_stack_summary,
+    capture_paired_error_trace,
+)
+from guzzi_contcert.atomic_contcert import init_atomic_contcert
 from guzzi_contcert.contcert import ContCert
+from guzzi_contcert.errors import ErrorTrace
 
 
 @dataclass(repr=False)
@@ -21,20 +25,32 @@ class AsyncIndexPromise:
 
     def consume(
         self,
-        lambda_trace_logger: Logger,
-    ) -> ContCert:
+        cert: ContCert,
+        stack: StackSummary,
+    ) -> ContCert | ErrorTrace:
+
+        match result := cert.consume(
+            virtual_count=self.requested_virtual_count,
+            async_index=self.requested_async_index,
+            stack=stack,
+        ):
+            case ErrorTrace():
+                return result
+            case _:
+                pass
+
         with self.lock:
             is_consumed = self.consumed
             self.consumed = True
 
         if is_consumed:
             error_msg = "The AsyncIndexPromise is already consumed."
-            tb = format_paired_traceback(
-                stack=self.stack,
+            tb = capture_paired_error_trace(
+                stack_1=self.stack,
+                stack_2=stack,
                 msg=error_msg,
             )
-            lambda_trace_logger.error(tb)
-            raise Exception(error_msg)
+            return tb
 
         return init_atomic_contcert(
             virtual_count=self.virtual_count,
@@ -44,17 +60,26 @@ class AsyncIndexPromise:
 
 def init_async_index_promise(
     cert: ContCert,
-    lambda_trace_logger: Logger,
     virtual_count: int,
     async_index: int,
-):
-    cert.consume(
+    stack: StackSummary,
+) -> tuple[AsyncIndexPromise, ContCert] | ErrorTrace:
+    match result := cert.consume(
         virtual_count=cert.p_virtual_count,
         async_index=cert.p_async_index,
-        lambda_trace_logger=lambda_trace_logger,
+        stack=stack,
+    ):
+        case ErrorTrace():
+            return result
+        case _:
+            pass
+
+    result_cert = init_atomic_contcert(
+        virtual_count=virtual_count,
+        async_index=async_index,
     )
 
-    return AsyncIndexPromise(
+    promise = AsyncIndexPromise(
         stack=capture_stack_summary(),
         virtual_count=cert.p_virtual_count,
         async_index=cert.p_async_index,
@@ -63,3 +88,5 @@ def init_async_index_promise(
         lock=Lock(),
         consumed=False,
     )
+
+    return promise, result_cert

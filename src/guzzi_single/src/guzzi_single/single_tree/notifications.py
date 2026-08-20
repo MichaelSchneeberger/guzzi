@@ -1,4 +1,3 @@
-
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import override
@@ -36,9 +35,7 @@ class OnError[E](ABC):
     def p_item_scheduler(self) -> LoopLikeScheduler: ...
 
 
-type Notification[U, E] = (
-    OnSuccess[U] | OnError[E]
-)
+type Notification[U, E] = OnSuccess[U] | OnError[E]
 
 
 @dataclass
@@ -61,7 +58,6 @@ class OnSuccessImpl[U](OnSuccess[U]):
     @override
     def p_item_scheduler(self) -> LoopLikeScheduler:
         return self.item_scheduler
-
 
 
 def init_on_success[U](
@@ -96,7 +92,6 @@ class OnErrorImpl[E](OnError[E]):
     @override
     def p_item_scheduler(self) -> LoopLikeScheduler:
         return self.item_scheduler
-
 
 
 def init_on_error[E](

@@ -64,7 +64,8 @@ class Create[S: BaseState, A: BaseSubscribeArgs, U, E](FlowableNode[S, A, U, E])
                 virtual_count=args.p_virtual_count,
                 async_index=args.p_async_index,
                 cancellation=cancellable,
-                rxbp_observer=observer,
+                flowable_observer=observer,
+                scheduler=args.p_scheduler,
                 lambda_stack=args.p_lambda_stack,
             ),
         )

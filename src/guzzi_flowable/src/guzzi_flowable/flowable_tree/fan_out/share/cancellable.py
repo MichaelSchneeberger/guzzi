@@ -30,16 +30,16 @@ class ShareCancellation[U, E](Cancellable):
                 case ActiveState():
                     index = prev_state.buffer_map.mapping[self.id]
                     if index == prev_state.buffer_map.next_index:
-                        with self.shared.cert_lock:
-                            self.shared.cert = gc.merge(
-                                (self.shared.cert, certificate),
-                                lambda_trace_logger=self.shared.lambda_trace_logger,
-                            )
+                        # with self.shared.cert_lock:
+                        self.shared.cert = gc.merge(
+                            (self.shared.cert, certificate),
+                            lambda_trace_logger=self.shared.lambda_trace_logger,
+                        )
                 case _:
                     raise Exception()
 
 
-        match p_state := transition.get_state():
+        match transition.get_state():
             case ActiveState():
                 pass
 

@@ -79,7 +79,7 @@ class HotSubject[S: BaseState, A: AsyncShareSubscribeArgs, U, E](
                     virtual_count=args.p_virtual_count,
                     async_index=args.p_async_index,
                     stacks=tuple(),
-                    lambda_trace_logger=state.p_lambda_trace_logger,
+                    lambda_trace_logger=state.p_error_logger,
                 )
 
                 return state, SubscriptionResult(

@@ -5,7 +5,6 @@ from typing import Never, override
 
 import guzzi_contcert
 from guzzi_contcert.typing import ContCert
-from guzzi_flowable.flowable_tree.notifications import init_on_next
 import guzzi_scheduler
 
 from guzzi_single.typing import (
@@ -16,6 +15,7 @@ from guzzi_single.typing import (
 )
 import guzzi_single as gs
 
+from guzzi_flowable.flowable_tree.notifications import init_on_next
 from guzzi_flowable.flowable_tree.observer import Observer
 from guzzi_flowable.flowable_tree.fan_out.share.states import ActiveState, ErrorState
 from guzzi_flowable.flowable_tree.fan_out.share.state_transitions import (
@@ -48,7 +48,7 @@ class ShareRequestObserver[U, E](SingleObserver[None, Never]):
                     id=self.id,
                 )
 
-                buffer_index = 0
+                # buffer_index = 0
 
                 with self.shared.transition_lock:
                     transition.child = self.shared.transition

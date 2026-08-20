@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 from typing import Callable, override
 
-from guzzi_lambdatrace import capture_composition_trace, format_lambda_trace
-from guzzi_lambdatrace.typing import CompositionTrace
+from guzzi_lambdatrace import capture_lambda_frame, capture_lambda_trace_error
+from guzzi_lambdatrace.typing import LambdaFrame, LambdaTraceError
 from guzzi_contcert.typing import ContCert
 
 from guzzi_single.single_tree.notifications import (
@@ -11,16 +11,17 @@ from guzzi_single.single_tree.notifications import (
     OnSuccess,
     init_on_error,
 )
-from guzzi_single.single_tree.state import State
+from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.node import SingleChildSingleNode, SingleNode
-from guzzi_single.single_tree.subscribe_args import SubscribeArgs
+from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.observer import Observer
+from guzzi_single.single_tree.subscription_result import SubscriptionResult
 
-type Err[E] = E | Exception
+type Err[E] = E | LambdaTraceError
 
 
 @dataclass(frozen=True)
-class FlatMapObserver[S: State, A: SubscribeArgs, U, V, E0, E1](Observer[U, E0]):
+class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer[U, E0]):
     observer: Observer[V, Err[E0 | E1]]
     func: Callable[[U], SingleNode[S, A, V, E0 | E1]]
     state: S
@@ -35,19 +36,18 @@ class FlatMapObserver[S: State, A: SubscribeArgs, U, V, E0, E1](Observer[U, E0])
                     inner = self.func(notification.p_item)
 
                 except Exception as exception:
-                    tb = format_lambda_trace(
-                        lambda_stack=self.args.p_lambda_stack, exception=exception
-                    )
-                    self.state.p_lambda_trace_logger.error(tb)
-
-                    n_notification = init_on_error(
+                    error = capture_lambda_trace_error(
                         exception=exception,
+                        lambda_trace=self.args.p_lambda_stack,
+                    )
+                    n_notification = init_on_error(
+                        exception=error,
                         trampoline=notification.p_trampoline,
                         item_scheduler=notification.p_item_scheduler,
                     )
                     return self.observer.notify(n_notification)
 
-                state = self.state.update_item_scheduler(
+                state = self.state.derive_flat_map_state(
                     scheduler=notification.p_item_scheduler,
                 )
 
@@ -61,26 +61,27 @@ class FlatMapObserver[S: State, A: SubscribeArgs, U, V, E0, E1](Observer[U, E0])
                         async_index=self.args.p_async_index,
                     )
 
-                    state, certificate = inner.subscribe(
+                    state, result = inner.subscribe(
                         state=state,
                         observer=self.observer,
                         args=self.args,
                     )
 
-                except Exception as exception:
-                    tb = format_lambda_trace(
-                        lambda_stack=self.args.p_lambda_stack, exception=exception
-                    )
-                    self.state.p_lambda_trace_logger.error(tb)
+                    # todo: what about result.cancellable
 
-                    n_notification = init_on_error(
+                    return result.certificate
+
+                except Exception as exception:
+                    error = capture_lambda_trace_error(
                         exception=exception,
+                        lambda_trace=self.args.p_lambda_stack,
+                    )
+                    n_notification = init_on_error(
+                        exception=error,
                         trampoline=notification.p_trampoline,
                         item_scheduler=notification.p_item_scheduler,
                     )
                     return self.observer.notify(n_notification)
-
-                return certificate
 
             case OnError():
                 # n_notification: Notification[V, Err[E1]] = notification
@@ -88,12 +89,12 @@ class FlatMapObserver[S: State, A: SubscribeArgs, U, V, E0, E1](Observer[U, E0])
 
 
 @dataclass(frozen=True)
-class FlatMap[S: State, A: SubscribeArgs, U, V, E0, E1](
+class FlatMap[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](
     SingleChildSingleNode[S, A, U, V, E0, Err[E1]]
 ):
     child: SingleNode[S, A, U, E0]
     func: Callable[[U], SingleNode[S, A, V, E1]]
-    stack: CompositionTrace
+    stack: LambdaFrame
 
     @override
     def __str__(self) -> str:
@@ -107,7 +108,7 @@ class FlatMap[S: State, A: SubscribeArgs, U, V, E0, E1](
         state: S,
         observer: Observer[V, Err[E1]],
         args: A,
-    ) -> tuple[S, ContCert]:
+    ) -> tuple[S, SubscriptionResult]:
         return self.child.subscribe(
             state=state,
             observer=FlatMapObserver(
@@ -129,7 +130,7 @@ class FlatMap[S: State, A: SubscribeArgs, U, V, E0, E1](
         return self.child
 
 
-def init_flat_map[S: State, A: SubscribeArgs, U, V, E0, E1](
+def init_flat_map[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](
     child: SingleNode[S, A, U, E0],
     func: Callable[[U], SingleNode[S, A, V, E1]],
     index: int | None = None,
@@ -140,5 +141,5 @@ def init_flat_map[S: State, A: SubscribeArgs, U, V, E0, E1](
     return FlatMap(
         child=child,
         func=func,
-        stack=capture_composition_trace(index=index + 1),
+        stack=capture_lambda_frame(index=index + 1),
     )

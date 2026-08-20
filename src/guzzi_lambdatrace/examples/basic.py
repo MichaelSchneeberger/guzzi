@@ -8,7 +8,7 @@ print(os.path.dirname(gl.__file__))
 
 def f1():
     def f2():
-        return (gl.capture_composition_trace(),)
+        return (gl.capture_lambda_frame(),)
 
     return f2()
 stacks = f1()

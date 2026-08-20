@@ -4,10 +4,8 @@ from threading import Lock
 from typing import Callable
 
 from dataclasses import dataclass
-from donotation import do
 
-from guzzi_flowable.utils.framesummary import FrameSummary, FrameSummaryMixin
-from guzzi_flowable.state import State
+from guzzi_flowable.flowable_tree.observer import Observer
 from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import SingleChildFlowableNode, FlowableNode
@@ -28,6 +26,7 @@ class FlatMapFlowableNode[U, V](FrameSummaryMixin, SingleChildFlowableNode[U, V]
     def unsafe_subscribe(
         self,
         state: State,
+        observer: Observer[U, E],
         args: BaseSubscribeArgs,
     ) -> tuple[State, SubscriptionResult]:
         shared = FlatMapSharedMemory(

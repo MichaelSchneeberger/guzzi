@@ -4,8 +4,8 @@ from dataclasses import dataclass, field
 from logging import Logger
 from typing import Callable, override
 
-from guzzi_lambdatrace import capture_composition_trace, format_lambda_trace
-from guzzi_lambdatrace.typing import CompositionTrace, LambdaTrace
+from guzzi_lambdatrace import capture_lambda_frame, format_lambda_trace
+from guzzi_lambdatrace.typing import LambdaFrame, LambdaTrace
 
 import guzzi_contcert as gc
 from guzzi_contcert.typing import ContCert
@@ -112,7 +112,7 @@ class TakeWhileObserver[U, E](Observer[U, E]):
 class TakeWhileFlowable[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildFlowableNode[S, A, U, U, Err[E]]):
     child: FlowableNode[S, A, U, E]
     predicate: Callable[[U], bool]
-    stack: CompositionTrace
+    stack: LambdaFrame
 
     @override
     def unsafe_subscribe(
@@ -127,7 +127,7 @@ class TakeWhileFlowable[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildFlo
                 observer=observer,
                 predicate=self.predicate,
                 lambda_trace=args.p_lambda_stack.append(self.stack),
-                lambda_trace_logger=state.p_lambda_trace_logger,
+                lambda_trace_logger=state.p_error_logger,
             ),
             args=args,
         )
@@ -151,5 +151,5 @@ def init_take_while_flowable[S: BaseState, A: BaseSubscribeArgs, U, E](
     return TakeWhileFlowable[S, A, U, E](
         child=child,
         predicate=predicate,
-        stack=capture_composition_trace(index=index + 1),
+        stack=capture_lambda_frame(index=index + 1),
     )

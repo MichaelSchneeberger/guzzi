@@ -19,8 +19,8 @@ from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_flowable.flowable_tree.observer import Observer
 from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import FlowableNode, SingleChildFlowableNode
-from guzzi_lambdatrace import capture_composition_trace, format_lambda_trace
-from guzzi_lambdatrace.typing import CompositionTrace, LambdaTrace
+from guzzi_lambdatrace import capture_lambda_frame, format_lambda_trace
+from guzzi_lambdatrace.typing import LambdaFrame, LambdaTrace
 
 
 type Err[E] = E | Exception
@@ -73,7 +73,7 @@ class AccumulateFlowable[S: BaseState, A: BaseSubscribeArgs, U, V, E](SingleChil
     child: FlowableNode[S, A, U, E]
     func: Callable[[V, U], V]
     init: V
-    stack: CompositionTrace
+    stack: LambdaFrame
 
     @override
     def unsafe_subscribe(
@@ -89,7 +89,7 @@ class AccumulateFlowable[S: BaseState, A: BaseSubscribeArgs, U, V, E](SingleChil
                 func=self.func,
                 acc=self.init,
                 lambda_trace=args.p_lambda_stack.append(self.stack),
-                lambda_trace_logger=state.p_lambda_trace_logger,
+                lambda_trace_logger=state.p_error_logger,
             ),
             args=args,
         )
@@ -115,5 +115,5 @@ def init_accumulate_flowable[S: BaseState, A: BaseSubscribeArgs, U, V, E](
         child=child,
         func=func,
         init=init,
-        stack=capture_composition_trace(index=index + 1),
+        stack=capture_lambda_frame(index=index + 1),
     )

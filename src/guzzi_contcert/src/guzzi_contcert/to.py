@@ -1,32 +1,32 @@
-
 from logging import Logger
 
-from guzzi_contcert.utils import format_traceback
+from guzzi_contcert.error_trace import ErrorTrace, capture_single_error_trace
 
-from guzzi_contcert.atomic_contcert import init_atomic_contcert
+from guzzi_contcert.atomic_contcert import init_atomic_contcert, init_empty_contcert
 from guzzi_contcert.contcert import ContCert
 
 
 def split(
     cert: ContCert,
     partition: tuple[int, ...],
-    lambda_trace_logger: Logger,
-) -> tuple[ContCert, ...]:
+) -> tuple[ContCert, ...] | ErrorTrace:
 
     # assert sum(partition) == cert.p_virtual_count
     if sum(partition) != cert.p_virtual_count:
         error_msg = f"The partition {partition} does not match the certificate's count {cert.p_virtual_count}."
-        tb = format_traceback(
+        tb = capture_single_error_trace(
             error_msg,
         )
-        lambda_trace_logger.error(tb)
-        raise Exception(error_msg)
+        return tb
 
-    cert.consume(
+    match result := cert.consume(
         virtual_count=cert.p_virtual_count,
         async_index=cert.p_async_index,
-        lambda_trace_logger=lambda_trace_logger,
-    )
+    ):
+        case ErrorTrace():
+            return result
+        case _:
+            pass
 
     def gen_certificates():
         for count in partition:
@@ -41,23 +41,23 @@ def split(
 def take(
     cert: ContCert,
     virtual_count: int,
-    lambda_trace_logger: Logger,
-) -> tuple[ContCert, ContCert]:
+) -> tuple[ContCert, ContCert] | ErrorTrace:
 
+    if virtual_count == cert.p_virtual_count:
+        return cert, init_empty_contcert(async_index=cert.p_async_index)
 
     if cert.p_virtual_count < virtual_count:
         error_msg = f"The requested virtual count {virtual_count} exceeds certified virtual count {cert.p_virtual_count}."
-        tb = format_traceback(
+        tb = capture_single_error_trace(
             error_msg,
         )
-        lambda_trace_logger.error(tb)
-        raise Exception(error_msg)
+        return tb
 
-    result = split(
+    match result := split(
         cert=cert,
         partition=(virtual_count, cert.p_virtual_count - virtual_count),
-        lambda_trace_logger=lambda_trace_logger,
-    )
-
-    return result[0], result[1]
-
+    ):
+        case ErrorTrace():
+            return result
+        case _:
+            return result[0], result[1]

@@ -6,8 +6,8 @@ from typing import Callable, override
 
 from guzzi_contcert.typing import ContCert
 from guzzi_lambdatrace import format_lambda_trace
-from guzzi_lambdatrace.lambda_trace import capture_composition_trace
-from guzzi_lambdatrace.typing import CompositionTrace, LambdaTrace
+from guzzi_lambdatrace.lambda_trace import capture_lambda_frame
+from guzzi_lambdatrace.typing import LambdaFrame, LambdaTrace
 import guzzi_single as gs
 from guzzi_flowable.flowable_tree.notifications import (
     Notification,
@@ -97,7 +97,7 @@ class FilterObserver[U, E](Observer[U, E]):
 class FilterFlowable[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildFlowableNode[S, A, U, U, Err[E]]):
     child: FlowableNode[S, A, U, E]
     predicate: Callable[[U], bool]
-    stack: CompositionTrace
+    stack: LambdaFrame
 
     @override
     def unsafe_subscribe(
@@ -112,7 +112,7 @@ class FilterFlowable[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildFlowab
                 observer=observer,
                 predicate=self.predicate,
                 lambda_trace=args.p_lambda_stack.append(self.stack),
-                lambda_trace_logger=state.p_lambda_trace_logger,
+                lambda_trace_logger=state.p_error_logger,
             ),
             args=args,
         )
@@ -136,5 +136,5 @@ def init_filter_flowable[S: BaseState, A: BaseSubscribeArgs, U, E](
     return FilterFlowable[S, A, U, E](
         child=child,
         predicate=predicate,
-        stack=capture_composition_trace(index=index + 1),
+        stack=capture_lambda_frame(index=index + 1),
     )

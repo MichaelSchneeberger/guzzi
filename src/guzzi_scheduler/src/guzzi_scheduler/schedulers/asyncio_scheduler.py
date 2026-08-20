@@ -15,7 +15,7 @@ from guzzi_scheduler.scheduler import Scheduler
 
 @dataclass
 class AsyncIOSchedulerBase(Scheduler):
-    lambda_trace_logger: Logger
+    error_logger: Logger
     loop: asyncio.AbstractEventLoop
 
     def start(self):
@@ -112,8 +112,8 @@ class AsyncIOSchedulerBase(Scheduler):
 
     @property
     @override
-    def p_lambda_trace_logger(self) -> Logger:
-        return self.lambda_trace_logger
+    def p_error_logger(self) -> Logger:
+        return self.error_logger
 
     # """ Implement abstract methods from async_indexProvider """
     #
@@ -137,14 +137,14 @@ class AsyncIOScheduler(AsyncIOSchedulerBase):
 
 
 def init_async_io_scheduler(
-    lambda_trace_logger: Logger,
+    error_logger: Logger,
     loop: asyncio.AbstractEventLoop | None = None,
 ):
     if loop is None:
         loop = asyncio.new_event_loop()
 
     return AsyncIOScheduler(
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
         loop=loop,
     )
 
@@ -172,8 +172,8 @@ class ContainedAsyncIOScheduler(ContCertProvider, AsyncIOScheduler):
 
     @property
     @override
-    def p_lambda_trace_logger(self) -> Logger:
-        return self.lambda_trace_logger
+    def p_error_logger(self) -> Logger:
+        return self.error_logger
 
     """ Implement abstract methods from guzzi_contcertProvider """
 
@@ -193,7 +193,7 @@ class ContainedAsyncIOScheduler(ContCertProvider, AsyncIOScheduler):
 
 
 def init_contained_async_io_scheduler(
-    lambda_trace_logger: Logger,
+    error_logger: Logger,
     async_index: int,
     loop: asyncio.AbstractEventLoop | None = None,
 ):
@@ -201,7 +201,7 @@ def init_contained_async_io_scheduler(
         loop = asyncio.new_event_loop()
 
     return ContainedAsyncIOScheduler(
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
         loop=loop,
         provider_lock=Lock(),
         provider_cert=init_empty_contcert(async_index=async_index),

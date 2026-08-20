@@ -254,7 +254,7 @@ class StopRequestTransition(EventLoopTransition):
 
 @dataclass
 class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
-    lambda_trace_logger: Logger
+    error_logger: Logger
     condition: Condition
     immediate_tasks: deque[Task]
     delayed_tasks_lock: Lock
@@ -415,6 +415,7 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
             virtual_count=task.virtual_count,
             async_index=task.async_index,
             cancellation=task.cancellation,
+            stack=task.stack,
         )
 
         with self.delayed_tasks_lock:
@@ -480,8 +481,8 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
 
     @property
     @override
-    def p_lambda_trace_logger(self) -> Logger:
-        return self.lambda_trace_logger
+    def p_error_logger(self) -> Logger:
+        return self.error_logger
 
 
 @dataclass
@@ -534,9 +535,9 @@ class EventLoopScheduler(EventLoopSchedulerBase):
         return cert
 
 
-def init_event_loop_scheduler(lambda_trace_logger: Logger):
+def init_event_loop_scheduler(error_logger: Logger):
     return EventLoopScheduler(
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
         condition=Condition(),
         transition=FromStateTransition(state=Initial()),
         immediate_tasks=deque(),
@@ -545,9 +546,9 @@ def init_event_loop_scheduler(lambda_trace_logger: Logger):
     )
 
 
-def init_event_loop_scheduler_on_thread(lambda_trace_logger: Logger):
+def init_event_loop_scheduler_on_thread(error_logger: Logger):
     scheduler = init_event_loop_scheduler(
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
     )
 
     Thread(target=scheduler.start, daemon=True).start()
@@ -610,16 +611,16 @@ class ContainedEventLoopScheduler(ContCertProvider, EventLoopSchedulerBase):
 
     @property
     @override
-    def p_lambda_trace_logger(self) -> Logger:
-        return self.lambda_trace_logger
+    def p_error_logger(self) -> Logger:
+        return self.error_logger
 
 
 def init_contained_event_loop_scheduler(
-    lambda_trace_logger: Logger,
+    error_logger: Logger,
     async_index: int,
 ):
     return ContainedEventLoopScheduler(
-        lambda_trace_logger=lambda_trace_logger,
+        error_logger=error_logger,
         provider_lock=Lock(),
         provider_cert=init_empty_contcert(async_index=async_index),
         condition=Condition(),

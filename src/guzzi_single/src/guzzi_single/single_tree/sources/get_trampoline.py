@@ -8,15 +8,15 @@ from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
 from guzzi_single.single_tree.notifications import init_on_success
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.node import SingleLeave
-from guzzi_single.single_tree.state import State
-from guzzi_single.single_tree.subscribe_args import SubscribeArgs
+from guzzi_single.single_tree.base_state import BaseState
+from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 
 
 type E = Never
 
 
 @dataclass(frozen=True)
-class GetTrampoline[S: State, A: SubscribeArgs](SingleLeave[S, A, Trampoline, E]):
+class GetTrampoline[S: BaseState, A: BaseSubscribeArgs](SingleLeave[S, A, Trampoline, E]):
 
     @override
     def __str__(self) -> str:
@@ -42,5 +42,5 @@ class GetTrampoline[S: State, A: SubscribeArgs](SingleLeave[S, A, Trampoline, E]
         )
 
 
-def init_get_trampoline[S: State, A: SubscribeArgs]() -> GetTrampoline[S, A]:
+def init_get_trampoline[S: BaseState, A: BaseSubscribeArgs]() -> GetTrampoline[S, A]:
     return GetTrampoline()
