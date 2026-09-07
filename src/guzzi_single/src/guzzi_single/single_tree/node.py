@@ -17,14 +17,6 @@ E = TypeVar("E", contravariant=True)
 
 class SingleNode[S, A, U, E](ABC):
     @abstractmethod
-    def subscribe(
-        self,
-        state: S,
-        observer: Observer[U, E],
-        args: A,
-    ) -> tuple[S, SubscriptionResult]: ...
-
-    @abstractmethod
     def discover(self, state: S) -> S: ...
 
     @abstractmethod
@@ -34,6 +26,14 @@ class SingleNode[S, A, U, E](ABC):
         virtual_count: int,
         async_index: int,
     ) -> S: ...
+
+    @abstractmethod
+    def subscribe(
+        self,
+        state: S,
+        observer: Observer[U, E],
+        args: A,
+    ) -> tuple[S, SubscriptionResult]: ...
 
 
 class SingleLeave[S: BaseState, A: BaseSubscribeArgs, U, E](SingleNode[S, A, U, E], ABC):

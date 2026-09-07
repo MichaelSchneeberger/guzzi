@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from logging import Logger
 from typing import Self, override
 
+from guzzi_contcert.typing import ContCertLogger
 from guzzi_scheduler.typing import LoopLikeScheduler, Scheduler
 
 
@@ -21,7 +22,7 @@ class BaseState(ABC):
 
     @property
     @abstractmethod
-    def p_error_logger(self) -> Logger: ...
+    def p_error_logger(self) -> ContCertLogger: ...
 
     @abstractmethod
     def derive_flat_map_state(self, scheduler: LoopLikeScheduler) -> Self: ...

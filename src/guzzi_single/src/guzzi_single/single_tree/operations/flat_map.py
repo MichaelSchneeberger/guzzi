@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, override
 
 from guzzi_lambdatrace import capture_lambda_frame, capture_lambda_trace_error
@@ -94,7 +94,7 @@ class FlatMap[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](
 ):
     child: SingleNode[S, A, U, E0]
     func: Callable[[U], SingleNode[S, A, V, E1]]
-    stack: LambdaFrame
+    stack: LambdaFrame = field(repr=False)
 
     @override
     def __str__(self) -> str:

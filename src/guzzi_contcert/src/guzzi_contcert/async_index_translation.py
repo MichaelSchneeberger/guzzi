@@ -1,18 +1,19 @@
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from threading import Lock
-from typing import override
 
 from guzzi_contcert.error_trace import (
     ErrorTrace,
     StackSummary,
+    capture_single_error_trace,
     capture_stack_summary,
     capture_paired_error_trace,
 )
 from guzzi_contcert.atomic_contcert import init_atomic_contcert
 from guzzi_contcert.contcert import ContCert
+from guzzi_contcert.from_ import merge
 
 # States
 ########
@@ -20,13 +21,19 @@ from guzzi_contcert.contcert import ContCert
 
 class AsyncIndexTranslationState: ...
 
+@dataclass(frozen=True)
+class Initial(AsyncIndexTranslationState):
+    pass
+
 
 @dataclass(frozen=True)
 class Active(AsyncIndexTranslationState):
     async_index_count: dict[int, int]
 
 
-class Consumed(AsyncIndexTranslationState): ...
+@dataclass(frozen=True)
+class Consumed(AsyncIndexTranslationState):
+    async_index_count: dict[int, int]
 
 
 @dataclass(frozen=True)
@@ -38,102 +45,103 @@ class Error(AsyncIndexTranslationState):
 #############
 
 
-class AsyncIndexTranslationTransition(ABC):
-    @abstractmethod
-    def get_state(self) -> AsyncIndexTranslationState: ...
+def activate_transition(
+    p_state: AsyncIndexTranslationState,
+):
+    match p_state:
+        case Initial():
+            return Active(async_index_count={})
+
+        case _:
+            return Error(f"Unexpected state {p_state}.")
 
 
-@dataclass(frozen=True)
-class FromStateTransition(AsyncIndexTranslationTransition):
-    state: AsyncIndexTranslationState
+def increase_transition(
+    p_state: AsyncIndexTranslationState,
+    async_index: int,
+    virtual_count: int,
+):
+    match p_state:
+        case Active(
+            async_index_count=async_index_count,
+        ):
+            n_async_index_count = dict(async_index_count)
 
-    @override
-    def get_state(self) -> AsyncIndexTranslationState:
-        return self.state
+            if async_index in n_async_index_count:
+                n_async_index_count[async_index] += virtual_count
+            else:
+                n_async_index_count[async_index] = virtual_count
 
+            return Active(
+                async_index_count=n_async_index_count,
+            )
 
-@dataclass(frozen=False)
-class IncreaseTransition(AsyncIndexTranslationTransition):
-    child: AsyncIndexTranslationTransition
-    async_index: int
-    virtual_count: int
+        case Consumed(
+            async_index_count=async_index_count,
+        ):
+            # return Error("async_index Translation has already been consumed.")
+            if async_index not in async_index_count:
+                return Error("Cannot increase consumed AsyncIndexTranslation")
 
-    @override
-    def get_state(self) -> AsyncIndexTranslationState:
-        match p_state := self.child.get_state():
-            case Active(
-                async_index_count=async_index_count,
-            ):
+            elif async_index_count[async_index] + virtual_count <= 0:
                 n_async_index_count = dict(async_index_count)
+                n_async_index_count[async_index] += virtual_count
 
-                if self.async_index in n_async_index_count:
-                    n_async_index_count[self.async_index] += self.virtual_count
-                else:
-                    n_async_index_count[self.async_index] = self.virtual_count
+            else:
+                return Error("Cannot increase consumed AsyncIndexTranslation")
 
-                return Active(
-                    async_index_count=n_async_index_count,
-                )
+            return Active(
+                async_index_count=n_async_index_count,
+            )
 
-            case Consumed():
-                return Error("async_index Translation has already been consumed.")
-
-            case _:
-                return Error(f"Unexpected state {p_state}.")
+        case _:
+            return Error(f"Unexpected state {p_state}.")
 
 
-@dataclass(frozen=False)
-class DecreaseTransition(AsyncIndexTranslationTransition):
-    child: AsyncIndexTranslationTransition
-    virtual_count: int
-    async_index: int
+def decrease_translation(
+    p_state: AsyncIndexTranslationState,
+    async_index: int,
+    virtual_count: int,
+):
+    match p_state:
+        case Active(
+            async_index_count=async_index_count,
+        ):
 
-    @override
-    def get_state(self) -> AsyncIndexTranslationState:
-        match p_state := self.child.get_state():
-            case Active(
-                async_index_count=async_index_count,
-            ):
-                if self.async_index not in async_index_count:
-                    return Error(
-                        f"async_index {self.async_index} not contained in {async_index_count}"
-                    )
+            n_async_index_count = dict(async_index_count)
 
-                virtual_count = async_index_count[self.async_index]
-                if virtual_count < self.virtual_count:
-                    return Error(f"{self.virtual_count} exceeds {virtual_count}")
+            if async_index not in async_index_count:
+                n_async_index_count[async_index] = -virtual_count
 
-                n_async_index_count = dict(async_index_count)
-                if virtual_count == self.virtual_count:
-                    del n_async_index_count[self.async_index]
-                else:
-                    n_async_index_count[self.async_index] -= self.virtual_count
+            elif n_async_index_count[async_index] == virtual_count:
+                    del n_async_index_count[async_index]
 
-                return Active(
-                    async_index_count=n_async_index_count,
-                )
+            else:
+                n_async_index_count[async_index] -= virtual_count
 
-            case _:
-                return Error(f"Unexpected state {p_state}.")
+            return Active(
+                async_index_count=n_async_index_count,
+            )
+
+        case _:
+            return Error(f"Unexpected state {p_state}.")
 
 
-@dataclass(frozen=False)
-class ConsumeTransition(AsyncIndexTranslationTransition):
-    child: AsyncIndexTranslationTransition
+def consume_transition(
+    p_state: AsyncIndexTranslationState,
+):
+    match p_state:
+        case Active(
+            async_index_count=async_index_count,
+        ):
+            for _, count in async_index_count.items():
+                if count <= 0:
+                    return Error(f"{count} is positive.")
 
-    @override
-    def get_state(self) -> AsyncIndexTranslationState:
-        match p_state := self.child.get_state():
-            case Active(
-                async_index_count=async_index_count,
-            ):
-                if async_index_count:
-                    return Error(f"{async_index_count} is not empty.")
+            return Consumed(async_index_count)
 
-                return Consumed()
-
-            case _:
-                return Error(f"Unexpected state {p_state}.")
+        case _:
+            return Error(f"Unexpected state {p_state}.")
 
 
 @dataclass(repr=False)
@@ -144,39 +152,61 @@ class AsyncIndexTranslation:
     async_index_count: dict[int, int]
     lock: Lock
     consumed: bool
-    transition: AsyncIndexTranslationTransition
+    state: AsyncIndexTranslationState
+
+    def activate(self, cert: ContCert) -> None | ErrorTrace:
+        result = cert.consume(
+            virtual_count=cert.p_virtual_count,
+            async_index=cert.p_async_index,
+        )
+
+        with self.lock:
+            state = increase_transition(
+                p_state=self.state,
+                virtual_count=cert.p_virtual_count,
+                async_index=cert.p_async_index,
+            )
+            self.state = state
+
+        match result:
+            case ErrorTrace():
+                return result
+
+            case _:
+                pass
+
+        match state:
+            case Error(msg=error_msg):
+                return capture_single_error_trace(msg=error_msg)
+
+            case _:
+                pass
+
 
     def increase(
         self,
         virtual_count: int,
         async_index: int,
-        stack: StackSummary,
     ) -> ContCert | ErrorTrace:
         if async_index <= self.async_index:
             error_msg = f"The requested async_index {async_index} must be greater than {self.async_index}."
             tb = capture_paired_error_trace(
                 msg=error_msg,
-                stack_1=self.stack,
-                stack_2=stack,
+                stack_init=self.stack,
             )
             return tb
 
-        transition = IncreaseTransition(
-            child=None,  # pyright: ignore[reportArgumentType]
-            async_index=async_index,
-            virtual_count=virtual_count,
-        )
-
         with self.lock:
-            transition.child = self.transition
-            self.transition: AsyncIndexTranslationTransition = transition
+            state = increase_transition(
+                p_state=self.state, virtual_count=virtual_count, async_index=async_index
+            )
+            self.state = state
 
-        match transition.get_state():
+        match state:
             case Error(msg=error_msg):
                 tb = capture_paired_error_trace(
                     msg=error_msg,
-                    stack_1=self.stack,
-                    stack_2=stack,
+                    stack_init=self.stack,
                 )
                 return tb
 
@@ -190,55 +220,65 @@ class AsyncIndexTranslation:
 
     def decrease(
         self,
-        cert: ContCert,
-        stack: StackSummary,
+        cert: ContCert | Iterable[ContCert],
     ) -> None | ErrorTrace:
-        transition = DecreaseTransition(
-            child=None,  # pyright: ignore[reportArgumentType]
-            async_index=cert.p_async_index,
-            virtual_count=cert.p_virtual_count,
-        )
+
+        match cert:
+            case ContCert():
+                sel_cert = cert
+            case _:
+                match merge_result := merge(cert):
+                    case ContCert():
+                        sel_cert = merge_result
+                    case ErrorTrace():
+                        return merge_result
 
         with self.lock:
-            transition.child = self.transition
-            self.transition: AsyncIndexTranslationTransition = transition
+            state = increase_transition(
+                p_state=self.state,
+                virtual_count=sel_cert.p_virtual_count,
+                async_index=sel_cert.p_async_index,
+            )
+            self.state = state
 
-        match transition.get_state():
+        match state:
             case Error(msg=error_msg):
                 tb = capture_paired_error_trace(
                     msg=error_msg,
-                    stack_1=self.stack,
-                    stack_2=stack,
+                    stack_init=self.stack,
                 )
                 return tb
 
             case _:
                 pass
 
-        return cert.consume(
-            virtual_count=cert.p_virtual_count,
-            async_index=cert.p_async_index,
-            stack=stack,
+        return sel_cert.consume(
+            virtual_count=sel_cert.p_virtual_count,
+            async_index=sel_cert.p_async_index,
         )
 
     def consume(
         self,
-        stack: StackSummary,
+        cert: ContCert | Iterable[ContCert] | None = None,
     ) -> ContCert | ErrorTrace:
-        transition = ConsumeTransition(
-            child=None,  # pyright: ignore[reportArgumentType]
-        )
+        if cert is not None:
+            match decrease_result := self.decrease(cert=cert, stack=stack):
+                case ErrorTrace():
+                    return decrease_result
+                case _:
+                    pass
 
         with self.lock:
-            transition.child = self.transition
-            self.transition: AsyncIndexTranslationTransition = transition
+            state = consume_transition(
+                p_state=self.state,
+            )
+            self.state = state
 
-        match transition.get_state():
+        match state:
             case Error(msg=error_msg):
                 tb = capture_paired_error_trace(
                     msg=error_msg,
-                    stack_1=self.stack,
-                    stack_2=stack,
+                    stack_init=self.stack,
                 )
                 return tb
 
@@ -252,25 +292,16 @@ class AsyncIndexTranslation:
 
 
 def init_async_index_translation(
-    cert: ContCert,
-    stack: StackSummary,
-) -> AsyncIndexTranslation | ErrorTrace:
-    match result := cert.consume(
-        virtual_count=cert.p_virtual_count,
-        async_index=cert.p_async_index,
-        stack=stack,
-    ):
-        case ErrorTrace():
-            return result
-        case _:
-            pass
+    virtual_count: int,
+    async_index: int,
+) -> AsyncIndexTranslation:
 
     return AsyncIndexTranslation(
         stack=capture_stack_summary(),
-        virtual_count=cert.p_virtual_count,
-        async_index=cert.p_async_index,
+        virtual_count=virtual_count,
+        async_index=async_index,
         async_index_count={},
         lock=Lock(),
         consumed=False,
-        transition=FromStateTransition(state=Active(async_index_count={})),
+        state=Active(async_index_count={}),
     )

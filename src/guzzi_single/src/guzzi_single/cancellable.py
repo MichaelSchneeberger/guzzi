@@ -27,3 +27,12 @@ class CancellationState(Cancellation, Cancellable):
 def init_cancellation_state():
     return CancellationState()
 
+
+class EmptyCancellable(Cancellable):
+    @override
+    def cancel(self, certificate: ContCert):
+        pass
+
+def init_empty_cancellable():
+    return EmptyCancellable()
+

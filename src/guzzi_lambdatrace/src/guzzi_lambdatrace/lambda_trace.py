@@ -15,17 +15,21 @@ class StackFrame:
     line: str | None
 
     def format(self) -> str:
-        return f'  File "{self.filename}", line {self.lineno}\n    {self.line}'
+        return (
+            f'  File "{self.filename}", line {self.lineno}\n' #, in {self.name}\n'
+            + f"    {self.line}"
+        )
 
 
 @dataclass(frozen=True)
 class StackTrace:
     frames: tuple[StackFrame, ...]
 
-    def format(self, name: str | None):
+    def format(self, path: str | None):  # , func_name: str | None):
         def gen_stack_lines():
             for frame in self.frames[::-1]:
-                if name is not None and frame.filename.startswith(name):
+                if path is not None and frame.filename.startswith(path):
+                    # if func_name is not None and frame
                     break
                 yield frame.format()
 
@@ -81,10 +85,10 @@ def stack_trace_from_frames(
 class LambdaFrame:
     stack: StackTrace
     package_root: str
+    # func_name: str
 
-    def format(self, name: str | None):
-        return self.stack.format(name)
-
+    def format(self, path: str | None):
+        return self.stack.format(path)
 
 
 def capture_lambda_frame(
@@ -98,16 +102,17 @@ def capture_lambda_frame(
     file_path = Path(caller_filename).resolve()
 
     frame = sys._getframe(1)
-    package_name: str = frame.f_globals.get('__package__')
+    package_name: str = frame.f_globals.get("__package__")
 
-    depth = len(package_name.split('.'))
+    depth = len(package_name.split("."))
 
     # Climb up the directory tree matching the depth of the package package
-    package_root = file_path.parents[depth - 1]   
+    package_root = file_path.parents[depth - 1]
 
     stack = stack_trace_from_frames(
         stack_summary=traceback.extract_stack()[: -index - 1],
     )
+    # print(package_root)
 
     return LambdaFrame(
         package_root=str(package_root),
@@ -121,11 +126,13 @@ class LambdaTrace:
 
     def format(self):
         def gen_trace_stack_lines():
-            name = None
+            package_root = None
             for stack in self.stacks:
-                yield stack.format(name)
-                yield "  ~~~~~~"
-                name = stack.package_root
+                stack_format = stack.format(package_root)
+                if stack_format:
+                    yield stack_format
+                    yield "  ~~~~~~"
+                package_root = stack.package_root
 
         return "\n".join(gen_trace_stack_lines())
 
@@ -135,7 +142,6 @@ class LambdaTrace:
 
 def init_empty_lambda_trace():
     return LambdaTrace(stacks=tuple())
-
 
 
 @dataclass(frozen=True)
@@ -153,6 +159,8 @@ class LambdaTraceError:
             yield self.lambda_trace.format()
             yield "\n"
             yield stack.format(self.lambda_trace.stacks[-1].package_root)
+            yield "\n"
+            yield str(self.exception)
 
         return "".join(gen_lambda_stack())
 
@@ -161,6 +169,13 @@ def capture_lambda_trace_error(
     exception: Exception,
     lambda_trace: LambdaTrace,
 ):
+    stack = stack_trace_from_frames(
+        stack_summary=traceback.extract_tb(exception.__traceback__)
+    )
+
+    if stack.frames[-1].filename.startswith(lambda_trace.stacks[-1].package_root):
+        raise exception
+
     return LambdaTraceError(
         exception=exception,
         lambda_trace=lambda_trace,

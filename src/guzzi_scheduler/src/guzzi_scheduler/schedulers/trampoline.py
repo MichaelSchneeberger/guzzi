@@ -10,7 +10,6 @@ from typing import override
 import guzzi_contcert as gc
 from guzzi_contcert.contcert import ContCert
 
-from guzzi_contcert.errors import ErrorTrace
 from guzzi_scheduler.contcert_provider import ContCertProvider
 from guzzi_scheduler.loop_like_scheduler import LoopLikeScheduler
 from guzzi_scheduler.task import Task
@@ -69,13 +68,16 @@ class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
                     self.state = Active(n_deque=n_deque + 1)
 
                 case Initial():
-                    raise Exception("The scheduler has not been started.")
+                    error_msg = "The scheduler has not been started."
+                    self.p_error_logger.error(error_msg)
 
                 case Terminated():
-                    raise Exception("The scheduler has already been terminated.")
+                    error_msg = "The scheduler has already been terminated."
+                    self.p_error_logger.error(error_msg)
 
                 case _:
-                    raise Exception(f"Unexpected State {self.state}.")
+                    error_msg = f"Unexpected State {self.state}."
+                    self.p_error_logger.error(error_msg)
 
         self.deque.append(task)
         return gc.init_atomic_contcert(
@@ -103,7 +105,8 @@ class Trampoline(TrampolineSchedulerBase):
                     self.state: TrampolineState = Active(n_deque=0)
 
                 case _:
-                    raise Exception("Trampoline has already been started.")
+                    error_msg = "Trampoline has already been started."
+                    self.p_error_logger.error(error_msg)
 
         # The returned certificate is discarded as it is replaced
         # by the certificate generated from stop() method.

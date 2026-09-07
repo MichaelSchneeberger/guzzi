@@ -1,4 +1,6 @@
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, replace
+from functools import wraps
 import logging
 from logging import Logger
 from typing import Self, override
@@ -18,8 +20,66 @@ from guzzi_single.single_tree.notifications import Notification, OnError, OnSucc
 from guzzi_single.single_tree.base_state import BaseState, BaseStateImpl
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs, init_subscribe_args
+from guzzi_single.single_tree.base_subscribe_args import (
+    BaseSubscribeArgs,
+    init_subscribe_args,
+)
 
+
+def convert_async[R](
+    coro: Coroutine[None, None, R],
+) -> R:
+    """Event loop/runner that executes a coroutine containing StateMonad computations."""
+    # print('convert_async')
+    iterator = coro.__await__()
+
+    monad = iterator.send(None)
+
+    def fn(val_to_send):
+        try:
+            # print(iterator)
+            monad = iterator.send(val_to_send)
+
+        except StopIteration as exc:
+            # The coroutine hit a 'return' statement
+            final_monad = exc.value
+            return final_monad
+
+        # @wraps(monad.flat_map)(coro)
+        return monad.flat_map(fn)
+
+    return monad.flat_map(fn)
+
+
+def run_async[U, E](
+    coro: Coroutine[None, None, SingleNode[BaseState, BaseSubscribeArgs, U, E]],
+    async_index: int | None = None,
+    error_logger: Logger | None = None,
+) -> U | E:
+    # single_source = convert_async(source)
+
+    iterator = coro.__await__()
+
+    monad = iterator.send(None)
+
+    def fn(val_to_send):
+        try:
+            # print(iterator)
+            monad = iterator.send(val_to_send)
+
+        except StopIteration as exc:
+            # The coroutine hit a 'return' statement
+            final_monad = exc.value
+            return final_monad
+
+        # @wraps(monad.flat_map)(coro)
+        return monad.flat_map(fn)
+
+    return run(
+        source=monad.flat_map(fn),
+        async_index=async_index,
+        error_logger=error_logger,
+    )
 
 
 def run[U, E](
@@ -27,6 +87,7 @@ def run[U, E](
     async_index: int | None = None,
     error_logger: Logger | None = None,
 ) -> U | E:
+
     if async_index is None:
         async_index = 1
 
@@ -82,6 +143,7 @@ def run[U, E](
                     virtual_count=virtual_count,
                     async_index=async_index,
                     lambda_stack=init_empty_lambda_trace(),
+                    scheduler=scheduler,
                 ),
             )
 

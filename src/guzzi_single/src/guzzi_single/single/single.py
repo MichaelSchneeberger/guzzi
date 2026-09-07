@@ -26,6 +26,10 @@ class Single[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildSingleNode[S, 
     # used for the donotation.do notation
     def __iter__(self) -> Generator[None, None, U]: ...
 
+    def __await__(self) -> Generator[Self, None, U]:
+        first = yield self
+        return first
+
     def copy[V, E1](self, child: SingleNode[S, A, V, E1]) -> Single[S, A, V, E1]:
         return replace(self, child=child)
 

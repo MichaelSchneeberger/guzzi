@@ -94,8 +94,14 @@ def capture_single_error_trace(
 
 @dataclass
 class PairedErrorTrace(ErrorTrace):
-    stack_1: StackSummary
-    stack_2: StackSummary
+    """
+    A certificate is checked against the expected virtual_count and async_index when being consumed.
+    """
+
+    # Stack pointing to where the Certificate was created
+    stack_init: StackSummary
+
+    # Stack pointing to where the Certificate is consumed
     stack_error: StackSummary
     msg: str
 
@@ -110,10 +116,7 @@ class PairedErrorTrace(ErrorTrace):
             yield "ContCert Traceback (creation -> failure):"
             yield ""
             yield "ContCert created at:"
-            yield self.stack_1.format()
-            yield ""
-            yield "Exception raise after returning from task:"
-            yield self.stack_2.format()
+            yield self.stack_init.format()
             yield ""
             yield "Exception raised at:"
             yield self.stack_error.format()
@@ -125,14 +128,11 @@ class PairedErrorTrace(ErrorTrace):
 
 def capture_paired_error_trace(
     msg: str,
-    stack_1: StackSummary,
-    stack_2: StackSummary,
+    stack_init: StackSummary,
 ) -> PairedErrorTrace:
     stack_error = capture_stack_summary(index=1)
     return PairedErrorTrace(
-        stack_1=stack_1,
-        stack_2=stack_2,
+        stack_init=stack_init,
         stack_error=stack_error,
         msg=msg,
     )
-

@@ -2,8 +2,9 @@
 from abc import ABC, abstractmethod
 from logging import Logger
 
-from guzzi_contcert.errors import ErrorTrace
+from guzzi_contcert.abc import PairedErrorTrace
 from guzzi_contcert.typing import ContCert
+from guzzi_scheduler.error_trace import init_triple_error_trace
 from guzzi_scheduler.task import Task
 
 
@@ -31,19 +32,23 @@ class InstantScheduler(ABC):
             cont_cert = task.callable()
 
             if not isinstance(cont_cert, ContCert):  # pyright: ignore[reportUnnecessaryIsInstance]
-                raise AssertionError(
-                    f"The callable {task.callable} returned non valid certificate {cont_cert}."
-                )
+                error_msg = f"The callable {task.callable} returned non valid certificate {cont_cert}."
+                self.p_error_logger.error(error_msg)
 
         result = cont_cert.consume(
             virtual_count=task.virtual_count,
             async_index=task.async_index,
-            stack=task.stack,
         )
 
         match result:
-            case ErrorTrace():
-                self.p_error_logger.error(result.format())
+            case PairedErrorTrace() as paired:
+                error = init_triple_error_trace(
+                    msg=paired.msg,
+                    stack_error=paired.stack_error,
+                    stack_cert=paired.stack_init,
+                    stack_task=task.stack,
+                )
+                self.p_error_logger.error(error.format())
             case _:
                 pass
 

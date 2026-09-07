@@ -1,14 +1,15 @@
 from collections.abc import Iterable
-from logging import Logger
 
-from guzzi_contcert.error_trace import ErrorTrace, capture_single_error_trace
+from guzzi_contcert.error_trace import (
+    ErrorTrace,
+    capture_single_error_trace,
+)
 from guzzi_contcert.atomic_contcert import init_atomic_contcert
 from guzzi_contcert.contcert import ContCert
 
 
 def merge(
     certs: Iterable[ContCert],
-    # lambda_trace_logger: Logger,
 ) -> ContCert | ErrorTrace:
 
     first, *_ = certs
@@ -18,7 +19,6 @@ def merge(
         tb = capture_single_error_trace(
             msg=error_msg,
         )
-        # lambda_trace_logger.error(tb.format())
         return tb
 
     def gen_virtual_count():
@@ -26,7 +26,6 @@ def merge(
             match result := cert.consume(
                 virtual_count=cert.p_virtual_count,
                 async_index=cert.p_async_index,
-                # lambda_trace_logger=lambda_trace_logger,
             ):
                 case ErrorTrace():
                     return result
