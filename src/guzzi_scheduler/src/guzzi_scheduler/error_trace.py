@@ -1,13 +1,51 @@
 from dataclasses import dataclass
 from typing import override
 
-from guzzi_contcert import capture_stack_summary
-from guzzi_contcert.abc import ErrorTrace
-from guzzi_contcert.typing import StackSummary
+from guzzi_common import capture_stack_summary
+from guzzi_common.typing import ErrorTrace, StackSummary
 
 
 @dataclass
-class TripleErrorTrace(ErrorTrace):
+class StoppedErrorTrace(ErrorTrace):
+    stack_stop: StackSummary
+    stack_error: StackSummary
+    msg: str
+
+    @property
+    @override
+    def p_msg(self):
+        return self.msg
+
+    @override
+    def format(self) -> str:
+        def gen_lambda_stack():
+            yield "Scheduler Stopped Traceback:"
+            yield ""
+            yield "Scheduler stopped at:"
+            yield self.stack_stop.format()
+            yield ""
+            yield "Exception raised at:"
+            yield self.stack_error.format()
+            yield ""
+            yield self.msg
+
+        return "\n".join(gen_lambda_stack())
+
+
+def capture_stopped_error_trace(
+    msg: str,
+    # stack_error: StackSummary,
+    stack_stop: StackSummary,
+) -> StoppedErrorTrace:
+    return StoppedErrorTrace(
+        stack_stop=stack_stop,
+        stack_error=capture_stack_summary(),
+        msg=msg,
+    )
+
+
+@dataclass
+class ContCertErrorTrace(ErrorTrace):
     # Stack pointing to where the Certificate was created
     stack_cert: StackSummary
 
@@ -26,7 +64,7 @@ class TripleErrorTrace(ErrorTrace):
     @override
     def format(self) -> str:
         def gen_lambda_stack():
-            yield "Scheduler Traceback (creation -> failure):"
+            yield "ContCert Traceback (Scheduler):"
             yield ""
             yield "ContCert created at:"
             yield self.stack_cert.format()
@@ -42,15 +80,16 @@ class TripleErrorTrace(ErrorTrace):
         return "\n".join(gen_lambda_stack())
 
 
-def init_triple_error_trace(
+def capture_contcert_error_trace(
     msg: str,
-    stack_error: StackSummary,
+    # stack_error: StackSummary,
     stack_cert: StackSummary,
     stack_task: StackSummary,
-) -> TripleErrorTrace:
-    return TripleErrorTrace(
+) -> ContCertErrorTrace:
+    return ContCertErrorTrace(
         stack_cert=stack_cert,
         stack_task=stack_task,
-        stack_error=stack_error,
+        stack_error=capture_stack_summary(),
+        # stack_error=stack_error,
         msg=msg,
     )

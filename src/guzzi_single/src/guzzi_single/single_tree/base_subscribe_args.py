@@ -28,7 +28,7 @@ class BaseSubscribeArgs(ABC):
         """ default scheduler when no explicit scheduler is provided """
 
     @abstractmethod
-    def copy[V](
+    def update_basics[V](
         self,
         /,
         virtual_count: int | None = None,
@@ -39,7 +39,7 @@ class BaseSubscribeArgs(ABC):
         ...
 
 
-@dataclass
+@dataclass(frozen=True)
 class BaseSubscribeArgsImpl(BaseSubscribeArgs):
     # virtual_count of the continuation certificate returned by the subscribe method
     virtual_count: int
@@ -71,7 +71,7 @@ class BaseSubscribeArgsImpl(BaseSubscribeArgs):
         return self.scheduler
 
     @override
-    def copy[V](
+    def update_basics[V](
         self,
         /,
         virtual_count: int | None = None,

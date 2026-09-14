@@ -8,6 +8,10 @@ from .single_tree.run import (
 )
 from .single.single import init_single
 from .single.from_ import (
+    create_task,
+    create_mutex,
+    acquire,
+    set_value,
     from_value,
     schedule_on,
     schedule_relative,
@@ -25,6 +29,10 @@ __all__ = [
     "run",
     "run_async",
     "init_single",
+    "create_task",
+    "create_mutex",
+    "acquire",
+    "set_value",
     "from_value",
     "schedule_on",
     "schedule_relative",

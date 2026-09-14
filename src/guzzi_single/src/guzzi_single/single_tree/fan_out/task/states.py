@@ -14,11 +14,6 @@ class UnexpectedState(TaskState):
 
 
 @dataclass(frozen=True)
-class InitialState(TaskState):
-    pass
-
-
-@dataclass(frozen=True)
 class NonCancelled(TaskState):
     subscribed: set[int]
     cancelled: set[int]

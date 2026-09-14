@@ -41,7 +41,7 @@ class BufferImpl[V](SingleChildFlowableNode[V, V]):
 
         state, result = self.child.unsafe_subscribe(
             state=state, 
-            args=args.copy(
+            args=args.update_basics(
                 observer=observer,
             ),
         )

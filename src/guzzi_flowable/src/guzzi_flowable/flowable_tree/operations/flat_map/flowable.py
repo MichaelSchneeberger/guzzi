@@ -46,7 +46,7 @@ class FlatMapFlowableNode[U, V](FrameSummaryMixin, SingleChildFlowableNode[U, V]
         )
 
         state, result = self.child.unsafe_subscribe(
-            state=state, args=args.copy(observer=FlatMapObserver(
+            state=state, args=args.update_basics(observer=FlatMapObserver(
                 shared=shared,
                 lock=Lock(),
                 last_id=0,

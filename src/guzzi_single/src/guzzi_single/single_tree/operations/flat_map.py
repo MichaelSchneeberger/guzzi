@@ -47,8 +47,9 @@ class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer
                     )
                     return self.observer.notify(n_notification)
 
-                state = self.state.derive_flat_map_state(
-                    scheduler=notification.p_item_scheduler,
+                state = self.state.derive_state(
+                    item_scheduler=notification.p_item_scheduler,
+                    trampoline=notification.p_trampoline,
                 )
 
                 # subscribe inner continuation monad
@@ -115,7 +116,7 @@ class FlatMap[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](
                 observer=observer,
                 func=self.func,
                 state=state,
-                args=args.copy(
+                args=args.update_basics(
                     lambda_stack=args.p_lambda_stack.append(self.stack),
                 ),
             ),

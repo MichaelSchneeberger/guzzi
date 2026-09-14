@@ -6,7 +6,7 @@ from threading import Lock
 from guzzi_contcert.error_trace import (
     StackSummary,
     capture_stack_summary,
-    capture_paired_error_trace,
+    capture_contcert_error_trace,
 )
 from guzzi_contcert.atomic_contcert import init_atomic_contcert
 from guzzi_contcert.contcert import ContCert
@@ -45,7 +45,7 @@ class AsyncIndexPromise:
 
         if is_consumed:
             error_msg = "The AsyncIndexPromise is already consumed."
-            tb = capture_paired_error_trace(
+            tb = capture_contcert_error_trace(
                 stack_1=self.stack,
                 stack_2=stack,
                 msg=error_msg,

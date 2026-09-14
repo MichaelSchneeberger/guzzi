@@ -1,12 +1,12 @@
-from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Self, override
+from typing import override
 
-from guzzi_contcert.typing import ContCert, ErrorTrace
+from guzzi_common.abc import ErrorTrace
+
+from guzzi_contcert.typing import ContCert
 from guzzi_scheduler import init_trampoline
 from guzzi_scheduler.task import init_task
 from guzzi_single.single_tree.base_state import BaseState
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.fan_out.task.cancellable import (
     TaskSubscriptionCancellable,
 )
@@ -21,35 +21,15 @@ from guzzi_single.single_tree.fan_out.task.states import (
     OnSuccessState,
     UnexpectedState,
 )
+from guzzi_single.single_tree.fan_out.task.subscribe_args import TaskSubscribeArgs
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.notifications import init_on_error, init_on_success
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.subscription_result import SubscriptionResult
 
 
-class CancelledError:
-    pass
-
-
-class TaskSubscribeArgs(BaseSubscribeArgs, ABC):
-    @property
-    @abstractmethod
-    def p_async_share_observers(
-        self,
-    ) -> dict[Task[Any, Any, Any, Any], TaskObserver[Any, Any]]:  # pyright: ignore[reportExplicitAny]
-        ...
-
-    @abstractmethod
-    def update_async_share_observers(
-        self,
-        observers: dict[
-            Task[Any, Any, Any, Any], TaskObserver[Any, Any]  # pyright: ignore[reportExplicitAny]
-        ],
-    ) -> Self: ...
-
-
 @dataclass(frozen=True)
-class Task[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, E]):
+class TaskSubject[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, E]):
     async_index: int
     id: int
 
@@ -74,14 +54,15 @@ class Task[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, E]):
         observer: Observer[U, E],
         args: A,
     ) -> tuple[S, SubscriptionResult]:
-        if self not in args.p_async_share_observers:
+        if self not in args.p_task_observers:
             raise Exception(
                 "A task must be connected to its source before it can be subscribed."
             )
 
-        task_observer: TaskObserver[U, E] = args.p_async_share_observers[self]
+        task_observer: TaskObserver[U, E] = args.p_task_observers[self]
         shared = task_observer.shared
-        trampoline = init_trampoline(error_logger=state.p_error_logger.underlying)
+        shared.downstream[self.id] = observer
+        trampoline = init_trampoline(error_logger=state.p_error_logger)
 
         def schedule_subscription():
             def apply_subscribe_transition():
@@ -142,7 +123,7 @@ class Task[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, E]):
                             async_index=args.p_async_index,
                         )
 
-            cert = state.p_item_scheduler.schedule(
+            cert = trampoline.run(
                 init_task(
                     callable=apply_subscribe_transition,
                     virtual_count=args.p_virtual_count,

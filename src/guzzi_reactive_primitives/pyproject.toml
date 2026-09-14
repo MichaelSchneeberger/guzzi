@@ -1,10 +1,11 @@
 [project]
-name = "guzzi-primitives"
+name = "guzzi-reactive-primitives"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "guzzi-lambdatrace",
     "guzzi-contcert",
     "guzzi-scheduler",
 ]
@@ -13,7 +14,3 @@ dependencies = [
 guzzi-lambdatrace = { workspace = true }
 guzzi-contcert = { workspace = true }
 guzzi-scheduler = { workspace = true }
-
-[build-system]
-requires = ["uv_build>=0.9.27,<0.10.0"]
-build-backend = "uv_build"

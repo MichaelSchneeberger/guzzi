@@ -7,6 +7,9 @@ from logging import Logger
 from threading import Lock
 from typing import override
 
+from guzzi_common.error_trace import capture_error_trace
+from guzzi_common.typing import ErrorTrace
+
 import guzzi_contcert as gc
 from guzzi_contcert.contcert import ContCert
 
@@ -60,7 +63,7 @@ class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
     def schedule(
         self,
         task: Task,
-    ) -> ContCert:
+    ) -> ContCert | ErrorTrace:
 
         with self.state_lock:
             match self.state:
@@ -73,7 +76,7 @@ class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
 
                 case Terminated():
                     error_msg = "The scheduler has already been terminated."
-                    self.p_error_logger.error(error_msg)
+                    return capture_error_trace(error_msg)
 
                 case _:
                     error_msg = f"Unexpected State {self.state}."

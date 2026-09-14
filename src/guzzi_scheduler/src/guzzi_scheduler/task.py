@@ -2,8 +2,9 @@ from dataclasses import dataclass, field
 import datetime
 from typing import Callable
 
-from guzzi_contcert import capture_stack_summary
-from guzzi_contcert.error_trace import StackSummary
+from guzzi_common import capture_stack_summary
+from guzzi_common.typing import StackSummary
+
 from guzzi_contcert.typing import ContCert
 
 from guzzi_scheduler.cancellation import Cancellation

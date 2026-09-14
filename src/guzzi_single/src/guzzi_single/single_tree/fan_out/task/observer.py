@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import override
-from guzzi_contcert.typing import ContCert, ErrorTrace
+from guzzi_contcert.typing import ContCert
+
 from guzzi_single.single_tree.fan_out.task.shared_memory import TaskSharedMemory
 from guzzi_single.single_tree.fan_out.task.state_transitions import (
     on_success_transition,
@@ -49,6 +50,9 @@ class TaskObserver[U, E](Observer[U, E]):
                         notification,
                     )
                     certs.append(cert)
+
+                if len(certs) == 0:
+                    certs=None
 
                 consume_result = self.shared.async_translation.consume(
                     cert=certs,

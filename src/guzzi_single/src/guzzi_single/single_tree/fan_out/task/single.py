@@ -14,19 +14,20 @@ from guzzi_single.single_tree.base_subscribe_args import (
 from guzzi_single.single_tree.fan_out.task.cancellable import ConnectableCancellable
 from guzzi_single.single_tree.fan_out.task.observer import TaskObserver
 from guzzi_single.single_tree.fan_out.task.shared_memory import TaskSharedMemory
-from guzzi_single.single_tree.fan_out.task.states import InitialState
-from guzzi_single.single_tree.fan_out.task.subject import Task, TaskSubscribeArgs
+from guzzi_single.single_tree.fan_out.task.state_transitions import init_state
+from guzzi_single.single_tree.fan_out.task.subject import TaskSubject
+from guzzi_single.single_tree.fan_out.task.subscribe_args import TaskSubscribeArgs
 from guzzi_single.single_tree.node import SingleChildSingleNode, SingleNode
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.subscription_result import SubscriptionResult
 
 
 @dataclass(frozen=True)
-class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E](
+class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E, TU, TE](
     SingleChildSingleNode[S, A, U, U, E, E]
 ):
-    task: Task[S, A, U, E]
-    source: SingleNode[S, BaseSubscribeArgs, U, E]
+    task: TaskSubject[S, A, TU, TE]
+    source: SingleNode[S, BaseSubscribeArgs, TU, TE]
     child: SingleNode[S, A, U, E]
 
     @override
@@ -37,17 +38,22 @@ class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E](
         args: A,
     ) -> tuple[S, SubscriptionResult]:
 
-        if self.task in args.p_async_share_observers:
+        if self.task in args.p_task_observers:
             # todo: log error, only subscribe to child
             raise Exception("Task is already used")
 
         source_async_index = args.p_async_index + 1
 
-        n_args = init_subscribe_args(
+        # n_args = init_subscribe_args(
+        #     virtual_count=1,
+        #     async_index=source_async_index,
+        #     scheduler=args.p_scheduler,
+        #     lambda_stack=args.p_lambda_stack,
+        # )
+        n_args = args.update_basics(
+
             virtual_count=1,
             async_index=source_async_index,
-            scheduler=args.p_scheduler,
-            lambda_stack=args.p_lambda_stack,
         )
 
         shared = TaskSharedMemory[U, E](
@@ -57,9 +63,8 @@ class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E](
                 async_index=source_async_index,
             ),
             state_lock=Lock(),
-            state=InitialState(),
+            state=init_state(),
             downstream={},
-            # outer_upstream_cancellable=outer_cancellable,
             upstream_cancellable=None,
             cancellation_cert={},
             value=None,
@@ -89,8 +94,8 @@ class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E](
         n_state, result_child = self.child.subscribe(
             state=state,
             observer=observer,
-            args=args.update_async_share_observers(
-                observers=args.p_async_share_observers | {self.task: task_observer},
+            args=args.update_task_observers(
+                task_observers=args.p_task_observers | {self.task: task_observer},
             ),
         )
 
@@ -110,12 +115,12 @@ class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E](
         return self.child
 
 
-def init_connectable_node[S: BaseState, A: TaskSubscribeArgs, U, E](
+def init_connectable_node[S: BaseState, A: TaskSubscribeArgs, U, E, TU, TE](
     child: SingleNode[S, A, U, E],
-    source: SingleNode[S, BaseSubscribeArgs, U, E],
-    task: Task[S, A, U, E],
+    source: SingleNode[S, BaseSubscribeArgs, TU, TE],
+    task: TaskSubject[S, A, TU, TE],
 ):
-    return ConnectSingleNode[S, A, U, E](
+    return ConnectSingleNode(
         child=child,
         source=source,
         task=task,

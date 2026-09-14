@@ -1,7 +1,7 @@
 from __future__ import annotations
 from abc import ABC, abstractmethod
 
-from guzzi_contcert.error_trace import PairedErrorTrace
+from guzzi_contcert.error_trace import ContCertErrorTrace
 
 
 class ContCert(ABC):
@@ -22,5 +22,5 @@ class ContCert(ABC):
         self,
         virtual_count: int,
         async_index: int,
-    ) -> None | PairedErrorTrace: ...
+    ) -> None | ContCertErrorTrace: ...
 

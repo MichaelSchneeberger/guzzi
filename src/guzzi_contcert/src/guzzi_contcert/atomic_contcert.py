@@ -3,11 +3,12 @@ from dataclasses import dataclass, field
 from threading import Lock
 from typing import override
 
+from guzzi_common import capture_stack_summary
+from guzzi_common.typing import StackSummary
+
 from guzzi_contcert.error_trace import (
-    PairedErrorTrace,
-    StackSummary,
-    capture_stack_summary,
-    capture_paired_error_trace,
+    ContCertErrorTrace,
+    capture_contcert_error_trace,
 )
 from guzzi_contcert.contcert import ContCert
 
@@ -25,11 +26,11 @@ class AtomicContCert(ContCert):
         self,
         virtual_count: int,
         async_index: int,
-    ) -> None | PairedErrorTrace:
+    ) -> None | ContCertErrorTrace:
         # check virtual_count match
         if virtual_count != self.virtual_count:
             error_msg = f"The provided virtual_count {virtual_count} does not match the certificate virtual count {self.virtual_count}."
-            tb = capture_paired_error_trace(
+            tb = capture_contcert_error_trace(
                 msg=error_msg,
                 stack_init=self.stack,
             )
@@ -38,7 +39,7 @@ class AtomicContCert(ContCert):
         # check async_index match
         if async_index != self.async_index:
             error_msg = f"The provided async_index {async_index} does not match the certificate async_index {self.async_index}."
-            tb = capture_paired_error_trace(
+            tb = capture_contcert_error_trace(
                 msg=error_msg,
                 stack_init=self.stack,
             )
@@ -50,7 +51,7 @@ class AtomicContCert(ContCert):
 
         if s_consumed:
             error_msg = "The certificate has already been verified."
-            tb = capture_paired_error_trace(
+            tb = capture_contcert_error_trace(
                 msg=error_msg,
                 stack_init=self.stack,
             )

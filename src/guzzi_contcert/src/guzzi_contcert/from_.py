@@ -1,9 +1,8 @@
 from collections.abc import Iterable
 
-from guzzi_contcert.error_trace import (
-    ErrorTrace,
-    capture_single_error_trace,
-)
+from guzzi_common.error_trace import capture_error_trace
+from guzzi_common.typing import ErrorTrace
+
 from guzzi_contcert.atomic_contcert import init_atomic_contcert
 from guzzi_contcert.contcert import ContCert
 
@@ -16,7 +15,7 @@ def merge(
 
     if not all(cert.p_async_index == first.p_async_index for cert in certs):
         error_msg = f"The async_index do not match {certs}."
-        tb = capture_single_error_trace(
+        tb = capture_error_trace(
             msg=error_msg,
         )
         return tb

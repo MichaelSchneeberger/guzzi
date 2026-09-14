@@ -7,10 +7,15 @@ from typing import override
 import datetime
 import heapq
 
+from guzzi_common import capture_stack_summary
+from guzzi_common.error_trace import capture_error_trace
+from guzzi_common.typing import ErrorTrace, StackSummary
+
 from guzzi_contcert import init_atomic_contcert, init_empty_contcert
 from guzzi_contcert.typing import ContCert
 
 from guzzi_scheduler.contcert_provider import ContCertProvider
+from guzzi_scheduler.error_trace import capture_stopped_error_trace
 from guzzi_scheduler.loop_like_scheduler import LoopLikeScheduler
 from guzzi_scheduler.task import DelayedScheduledTask, Task
 from guzzi_scheduler.scheduler import Scheduler
@@ -23,9 +28,6 @@ class EventLoopState: ...
 
 
 class Initial(EventLoopState): ...
-
-
-# class Idle(EventLoopState): ...
 
 
 @dataclass(frozen=True)
@@ -54,202 +56,191 @@ class DelayedTaskPending(Active): ...
 class Terminated(EventLoopState): ...
 
 
+class ErrorBase(EventLoopState, ABC):
+    @property
+    @abstractmethod
+    def p_msg(self) -> str: ...
+
+
 @dataclass(frozen=True)
-class Error(EventLoopState):
+class Error(ErrorBase):
     msg: str
+
+    @property
+    @override
+    def p_msg(self):
+        return self.msg
+
+
+class StopError(ErrorBase):
+    @property
+    @override
+    def p_msg(self):
+        return "The scheduler has been terminated."
+
+
+@dataclass(frozen=True)
+class UnexpectedState(ErrorBase):
+    state: EventLoopState
+
+    @property
+    @override
+    def p_msg(self):
+        return f"Unexpected State {self.state}."
 
 
 # Transitions
 #############
 
 
-class EventLoopTransition(ABC):
-    @abstractmethod
-    def get_state(self) -> EventLoopState: ...
-
-
-@dataclass(frozen=True)
-class FromStateTransition(EventLoopTransition):
-    state: EventLoopState
-
-    @override
-    def get_state(self):
-        return self.state
-
-
-@dataclass
-class StartTransition(EventLoopTransition):
-    child: EventLoopTransition
-    n_immediate: int
-
-    @override
-    def get_state(self):
-        match p_state := self.child.get_state():
-            case Initial():
-                return Active(
-                    n_immediate=self.n_immediate,
-                    n_delayed=0,
-                    stop_requested=False,
-                )
-
-            case _:
-                return Error("EventLoopScheduler has already been started.")
-
-
-@dataclass
-class IterateLoopTransition(EventLoopTransition):
-    child: EventLoopTransition
-
-    @override
-    def get_state(self):
-        match p_state := self.child.get_state():
-            case Active(
+def start_transition(p_state: EventLoopState, n_immediate: int) -> EventLoopState:
+    match p_state:
+        case Initial():
+            return Active(
                 n_immediate=n_immediate,
-                n_delayed=n_delayed,
-                stop_requested=stop_requested,
-            ):
-                # An immediate task is pending
-                if n_immediate > 0:
-                    state = ImmediateTaskReady(
-                        n_immediate=n_immediate - 1,
-                        n_delayed=n_delayed,
-                        stop_requested=stop_requested,
-                    )
+                n_delayed=0,
+                stop_requested=False,
+            )
 
-                # A delayed task must be checked if it is due.
-                elif n_delayed > 0:
-                    state = DelayedTaskPending(
-                        n_immediate=n_immediate,
-                        n_delayed=n_delayed,
-                        stop_requested=stop_requested,
-                    )
-
-                elif stop_requested:
-                    state = Terminated()
-
-                else:
-                    state = idle_state
-
-                return state
-
-            # state set to 'Terminated' by stop transition
-            case Terminated():
-                return p_state
-
-            case _:
-                return Error(f"Unexpected State {p_state}.")
+        case _:
+            return StopError()
 
 
-@dataclass
-class DelayedTaskReadyTransition(EventLoopTransition):
-    child: EventLoopTransition
-
-    @override
-    def get_state(self):
-        match p_state := self.child.get_state():
-            case Active(
-                n_immediate=n_immediate,
-                n_delayed=n_delayed,
-                stop_requested=stop_requested,
-            ):
-                return Active(
-                    n_immediate=n_immediate + 1,
-                    n_delayed=n_delayed - 1,
-                    stop_requested=stop_requested,
-                )
-
-            case _:
-                return Error(f"Unexpected State {p_state}.")
-
-
-@dataclass
-class ScheduleImmediateTransition(EventLoopTransition):
-    child: EventLoopTransition
-
-    @override
-    def get_state(self):
-        match p_state := self.child.get_state():
-            case Active(
-                n_immediate=n_immediate,
-                n_delayed=n_delayed,
-                stop_requested=stop_requested,
-            ):
-                return Active(
-                    n_immediate=n_immediate + 1,
+def iterate_loop_transition(
+    p_state: EventLoopState,
+) -> ImmediateTaskReady | DelayedTaskPending | Terminated | Idle | UnexpectedState:
+    match p_state:
+        case Active(
+            n_immediate=n_immediate,
+            n_delayed=n_delayed,
+            stop_requested=stop_requested,
+        ):
+            # An immediate task is pending
+            if n_immediate > 0:
+                state = ImmediateTaskReady(
+                    n_immediate=n_immediate - 1,
                     n_delayed=n_delayed,
                     stop_requested=stop_requested,
                 )
 
-            case Initial():
-                return Error("The scheduler has not been started.")
-
-            case Terminated():
-                return Error("The scheduler has been terminated.")
-
-            case _:
-                return Error(f"Unexpected State {p_state}.")
-
-
-@dataclass
-class ScheduleDelayedTransition(EventLoopTransition):
-    child: EventLoopTransition
-
-    @override
-    def get_state(self):
-        match p_state := self.child.get_state():
-            case Active(
-                n_immediate=n_immediate,
-                n_delayed=n_delayed,
-                stop_requested=stop_requested,
-            ):
-                if stop_requested:
-                    return Error("The scheduler has already been stopped.")
-
-                return Active(
+            # A delayed task must be checked if it is due.
+            elif n_delayed > 0:
+                state = DelayedTaskPending(
                     n_immediate=n_immediate,
-                    n_delayed=n_delayed + 1,
+                    n_delayed=n_delayed,
                     stop_requested=stop_requested,
                 )
 
-            case Initial():
-                return Error("The scheduler has not been started.")
+            elif stop_requested:
+                state = Terminated()
 
-            case Terminated():
-                return Error("The scheduler has been terminated.")
+            else:
+                state = idle_state
 
-            case _:
-                return Error(f"Unexpected State {p_state}.")
+            return state
+
+        # state set to 'Terminated' by stop transition
+        case Terminated():
+            return p_state
+
+        case _:
+            return UnexpectedState(p_state)
 
 
-@dataclass
-class StopRequestTransition(EventLoopTransition):
-    child: EventLoopTransition
+def delayed_task_ready_transition(p_state: EventLoopState) -> Active | UnexpectedState:
+    match p_state:
+        case Active(
+            n_immediate=n_immediate,
+            n_delayed=n_delayed,
+            stop_requested=stop_requested,
+        ):
+            return Active(
+                n_immediate=n_immediate + 1,
+                n_delayed=n_delayed - 1,
+                stop_requested=stop_requested,
+            )
 
-    @override
-    def get_state(self):
-        match p_state := self.child.get_state():
-            case Active(
-                n_immediate=n_immediate,
+        case _:
+            return UnexpectedState(p_state)
+
+
+def schedule_immediate_transition(
+    p_state: EventLoopState,
+) -> Active | Error | StopError | UnexpectedState:
+    match p_state:
+        case Active(
+            n_immediate=n_immediate,
+            n_delayed=n_delayed,
+            stop_requested=stop_requested,
+        ):
+            return Active(
+                n_immediate=n_immediate + 1,
                 n_delayed=n_delayed,
-            ):
-                if n_immediate > 0 or n_delayed > 0:
-                    return Active(
-                        n_immediate=n_immediate,
-                        n_delayed=n_delayed,
-                        stop_requested=True,
-                    )
+                stop_requested=stop_requested,
+            )
 
-                else:
-                    return Terminated()
+        case Initial():
+            return Error("The scheduler has not been started.")
 
-            case Initial():
-                return Error("The scheduler has not been started.")
+        case Terminated():
+            return StopError()
 
-            case Terminated():
-                return Error("The scheduler has already been terminated.")
+        case _:
+            return UnexpectedState(p_state)
 
-            case _:
-                return Error(f"Unexpected State {p_state}.")
+
+def schedule_delayed_transition(
+    p_state: EventLoopState,
+) -> Active | Error | StopError | UnexpectedState:
+    match p_state:
+        case Active(
+            n_immediate=n_immediate,
+            n_delayed=n_delayed,
+            stop_requested=stop_requested,
+        ):
+            if stop_requested:
+                return StopError()
+
+            return Active(
+                n_immediate=n_immediate,
+                n_delayed=n_delayed + 1,
+                stop_requested=stop_requested,
+            )
+
+        case Initial():
+            return Error("The scheduler has not been started.")
+
+        case Terminated():
+            return StopError()
+
+        case _:
+            return UnexpectedState(p_state)
+
+
+def stop_request_transition(p_state: EventLoopState) -> Active | Terminated | Error | StopError | UnexpectedState:
+    match p_state:
+        case Active(
+            n_immediate=n_immediate,
+            n_delayed=n_delayed,
+        ):
+            if n_immediate > 0 or n_delayed > 0:
+                return Active(
+                    n_immediate=n_immediate,
+                    n_delayed=n_delayed,
+                    stop_requested=True,
+                )
+
+            else:
+                return Terminated()
+
+        case Initial():
+            return Error("The scheduler has not been started.")
+
+        case Terminated():
+            return StopError()
+
+        case _:
+            return UnexpectedState(p_state)
 
 
 @dataclass
@@ -259,44 +250,18 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
     immediate_tasks: deque[Task]
     delayed_tasks_lock: Lock
     delayed_tasks: list[DelayedScheduledTask]
-    transition: EventLoopTransition
+    state: EventLoopState
+    stack_stop: StackSummary | None
 
     def _loop(self):
         condition = self.condition
         immediate_tasks = self.immediate_tasks
         delayed_tasks = self.delayed_tasks
 
-        # transition = StartTransition(
-        #     child=None,  # pyright: ignore[reportArgumentType]
-        # )
-        #
-        # with condition:
-        #     transition.child = self.transition
-        #     self.transition = transition
-        #
-        # state = transition.get_state()
-        # match state:
-        #     case Error(msg):
-        #         raise Exception(msg)
-        #
-        #     case _:
-        #         pass
-        #
-        # if started_callback:
-        #     started_callback()
-
         while True:
-            transition = IterateLoopTransition(
-                child=None,  # pyright: ignore[reportArgumentType]
-            )
-
             with condition:
-                transition.child = self.transition
-                state = transition.get_state()
-
-                self.transition = FromStateTransition(
-                    state=state,
-                )
+                state = iterate_loop_transition(self.state)
+                self.state = state
 
                 match state:
                     case Idle():
@@ -323,18 +288,13 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
                         datetime.timedelta(0)
                         <= datetime.datetime.now() - next_task.duetime
                     ):
-                        transition = DelayedTaskReadyTransition(
-                            child=None,  # pyright: ignore[reportArgumentType]
-                        )
-
                         with condition:
-                            transition.child = self.transition
-                            self.transition = transition
+                            state = delayed_task_ready_transition(self.state)
+                            self.state = state
 
-                        state = transition.get_state()
                         match state:
-                            case Error(msg):
-                                raise Exception(msg)
+                            case UnexpectedState(msg):
+                                self.error_logger.error(msg)
 
                             case Active():
                                 immediate_tasks.append(next_task)
@@ -353,8 +313,8 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
                 case Terminated():
                     break
 
-                case Error(msg):
-                    raise Exception(msg)
+                case UnexpectedState(msg):
+                    self.error_logger.error(msg)
 
     @override
     def now(self):
@@ -364,31 +324,32 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
     def schedule(
         self,
         task: Task,
-    ):
+    ) -> ContCert | ErrorTrace:
         self.immediate_tasks.append(task)
-
-        transition = ScheduleImmediateTransition(
-            child=None,  # pyright: ignore[reportArgumentType]
-        )
 
         condition = self.condition
         with condition:
-            transition.child = self.transition
-            self.transition = transition
+            state = schedule_immediate_transition(self.state)
+            self.state = state
 
             condition.notify()
 
-        match transition.get_state():
+        match state:
+            case StopError():
+                event_trace = capture_stopped_error_trace(
+                    msg=state.p_msg,
+                    stack_stop=self.stack_stop,
+                )
+                self.error_logger.error(event_trace.format())
+
             case Error(msg):
-                raise Exception(msg)
+                return capture_error_trace(msg)
 
             case _:
-                pass
-
-        return init_atomic_contcert(
-            virtual_count=task.virtual_count,
-            async_index=task.async_index,
-        )
+                return init_atomic_contcert(
+                    virtual_count=task.virtual_count,
+                    async_index=task.async_index,
+                )
 
     @override
     def schedule_relative(
@@ -408,7 +369,7 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
         self,
         duetime: datetime.datetime,
         task: Task,
-    ):
+    ) -> ContCert | ErrorTrace:
         entry = DelayedScheduledTask(
             duetime=duetime,
             callable=task.callable,
@@ -421,28 +382,29 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
         with self.delayed_tasks_lock:
             heapq.heappush(self.delayed_tasks, entry)
 
-        transition = ScheduleDelayedTransition(
-            child=None,  # pyright: ignore[reportArgumentType]
-        )
-
         condition = self.condition
         with condition:
-            transition.child = self.transition
-            self.transition = transition
+            state = schedule_delayed_transition(self.state)
+            self.state = state
 
             condition.notify()
 
-        match transition.get_state():
+        match state:
+            case StopError():
+                event_trace = capture_stopped_error_trace(
+                    msg=state.p_msg,
+                    stack_stop=self.stack_stop,
+                )
+                self.error_logger.error(event_trace.format())
+
             case Error(msg):
-                raise Exception(msg)
+                return capture_error_trace(msg)
 
             case _:
-                pass
-
-        return init_atomic_contcert(
-            virtual_count=task.virtual_count,
-            async_index=task.async_index,
-        )
+                return init_atomic_contcert(
+                    virtual_count=task.virtual_count,
+                    async_index=task.async_index,
+                )
 
     def stop(
         self,
@@ -451,31 +413,34 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
         The stop function is capable of creating the finishing Continuation
         """
 
-        transition = StopRequestTransition(
-            child=None,  # pyright: ignore[reportArgumentType]
-        )
+        n_stack_stop = capture_stack_summary()
 
         with self.condition:
-            transition.child = self.transition
-            self.transition: EventLoopTransition = transition
+            state = stop_request_transition(self.state)
+            self.state: EventLoopState = state
+
+            match state:
+                case Error():
+                    pass
+
+                case _:
+                    self.stack_stop = n_stack_stop
 
             self.condition.notify()
 
-        match transition.get_state():
+        match state:
+            case StopError():
+                event_trace = capture_stopped_error_trace(
+                    msg=state.p_msg,
+                    stack_stop=self.stack_stop,
+                )
+                self.error_logger.error(event_trace.format())
+
             case Error(msg):
-                raise Exception(msg)
+                self.error_logger.error(msg)
 
             case _:
                 pass
-
-        # return self._stop_unsafe(virtual_count=virtual_count, stack=stack)
-
-    # """ Implement abstract methods from async_indexProvider """
-    #
-    # @property
-    # @override
-    # def p_min_async_index_capability(self) -> int:
-    #     return 0
 
     """ Implement abstract methods from InstantScheduler """
 
@@ -488,19 +453,20 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
 @dataclass
 class EventLoopScheduler(EventLoopSchedulerBase):
     def start(self):
-        transition = StartTransition(
-            child=None,  # pyright: ignore[reportArgumentType]
-            n_immediate=0,
-        )
-
         with self.condition:
-            transition.child = self.transition
-            self.transition = transition
+            state = start_transition(self.state, n_immediate=0)
+            self.state: EventLoopState = state
 
-        state = transition.get_state()
         match state:
+            case StopError():
+                event_trace = capture_stopped_error_trace(
+                    msg=state.p_msg,
+                    stack_stop=self.stack_stop,
+                )
+                self.error_logger.error(event_trace.format())
+
             case Error(msg):
-                raise Exception(msg)
+                self.error_logger.error(msg)
 
             case _:
                 pass
@@ -510,20 +476,14 @@ class EventLoopScheduler(EventLoopSchedulerBase):
     def run(
         self,
         task: Task,
-    ) -> ContCert:
-        transition = StartTransition(
-            child=None,  # pyright: ignore[reportArgumentType]
-            n_immediate=0,
-        )
-
+    ) -> ContCert | ErrorTrace:
         with self.condition:
-            transition.child = self.transition
-            self.transition = transition
+            state = start_transition(self.state, n_immediate=0)
+            self.state = state
 
-        state = transition.get_state()
         match state:
             case Error(msg):
-                raise Exception(msg)
+                return capture_error_trace(msg)
 
             case _:
                 pass
@@ -539,10 +499,11 @@ def init_event_loop_scheduler(error_logger: Logger):
     return EventLoopScheduler(
         error_logger=error_logger,
         condition=Condition(),
-        transition=FromStateTransition(state=Initial()),
+        state=Initial(),
         immediate_tasks=deque(),
         delayed_tasks_lock=Lock(),
         delayed_tasks=[],
+        stack_stop=None,
     )
 
 
@@ -564,29 +525,27 @@ class ContainedEventLoopScheduler(ContCertProvider, EventLoopSchedulerBase):
     def run(
         self,
         task: Task,
-    ) -> ContCert:
-        transition = StartTransition(
-            child=None,  # pyright: ignore[reportArgumentType]
-            n_immediate=0,
-        )
-
+    ) -> ContCert | ErrorTrace:
         with self.condition:
-            transition.child = self.transition
-            self.transition = transition
+            state = start_transition(self.state, n_immediate=0)
+            self.state: EventLoopState = state
 
-        state = transition.get_state()
         match state:
             case Error(msg):
-                raise Exception(msg)
+                return capture_error_trace(msg)
 
             case _:
                 pass
 
-        cert = self.schedule(task)
+        match self.schedule(task):
+            case ErrorTrace() as err:
+                return capture_error_trace(err.format())
+
+            case ContCert() as cert:
+                pass
 
         self.provide_cont_cert(
             cert=cert,
-            # stacks=tuple(),
         )
 
         self._loop()
@@ -624,8 +583,9 @@ def init_contained_event_loop_scheduler(
         provider_lock=Lock(),
         provider_cert=init_empty_contcert(async_index=async_index),
         condition=Condition(),
-        transition=FromStateTransition(state=Initial()),
+        state=Initial(),
         immediate_tasks=deque(),
         delayed_tasks_lock=Lock(),
         delayed_tasks=[],
+        stack_stop=None,
     )

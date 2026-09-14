@@ -1,7 +1,5 @@
-from logging import Logger
-
-from guzzi_contcert.error_trace import ErrorTrace, capture_single_error_trace
-
+from guzzi_common.error_trace import capture_error_trace
+from guzzi_common.typing import ErrorTrace
 from guzzi_contcert.atomic_contcert import init_atomic_contcert, init_empty_contcert
 from guzzi_contcert.contcert import ContCert
 
@@ -14,7 +12,7 @@ def split(
     # assert sum(partition) == cert.p_virtual_count
     if sum(partition) != cert.p_virtual_count:
         error_msg = f"The partition {partition} does not match the certificate's count {cert.p_virtual_count}."
-        tb = capture_single_error_trace(
+        tb = capture_error_trace(
             error_msg,
         )
         return tb
@@ -48,7 +46,7 @@ def take(
 
     if cert.p_virtual_count < virtual_count:
         error_msg = f"The requested virtual count {virtual_count} exceeds certified virtual count {cert.p_virtual_count}."
-        tb = capture_single_error_trace(
+        tb = capture_error_trace(
             error_msg,
         )
         return tb

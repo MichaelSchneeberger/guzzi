@@ -28,7 +28,7 @@ class StackTrace:
     def format(self, path: str | None):  # , func_name: str | None):
         def gen_stack_lines():
             for frame in self.frames[::-1]:
-                if path is not None and frame.filename.startswith(path):
+                if (path is not None and frame.filename.startswith(path)) and False:
                     # if func_name is not None and frame
                     break
                 yield frame.format()

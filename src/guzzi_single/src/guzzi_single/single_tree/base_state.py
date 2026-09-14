@@ -4,10 +4,15 @@ from logging import Logger
 from typing import Self, override
 
 from guzzi_contcert.typing import ContCertLogger
-from guzzi_scheduler.typing import LoopLikeScheduler, Scheduler
+from guzzi_scheduler.typing import LoopLikeScheduler, Scheduler, Trampoline
 
 
 class BaseState(ABC):
+
+    @property
+    @abstractmethod
+    def p_trampoline(self) -> Trampoline: ...
+
     @property
     @abstractmethod
     def p_item_scheduler(self) -> LoopLikeScheduler:
@@ -22,17 +27,28 @@ class BaseState(ABC):
 
     @property
     @abstractmethod
-    def p_error_logger(self) -> ContCertLogger: ...
+    def p_error_logger(self) -> Logger: ...
+
+    @property
+    @abstractmethod
+    def p_contcert_logger(self) -> ContCertLogger: ...
 
     @abstractmethod
-    def derive_flat_map_state(self, scheduler: LoopLikeScheduler) -> Self: ...
+    def derive_state(self, item_scheduler: LoopLikeScheduler, trampoline: Trampoline) -> Self: ...
 
 
 @dataclass
 class BaseStateImpl(BaseState):
+    trampoline: Trampoline
     item_scheduler: LoopLikeScheduler
     default_scheduler: Scheduler
     error_logger: Logger
+    contcert_logger: ContCertLogger
+
+    @property
+    @override
+    def p_trampoline(self) -> Trampoline:
+        return self.trampoline
 
     @property
     @override
@@ -49,7 +65,12 @@ class BaseStateImpl(BaseState):
     def p_error_logger(self) -> Logger:
         return self.error_logger
 
+    @property
     @override
-    def derive_flat_map_state(self, scheduler: LoopLikeScheduler) -> Self:
-        return replace(self, item_scheduler=scheduler)
+    def p_contcert_logger(self) -> ContCertLogger:
+        return self.contcert_logger
+
+    @override
+    def derive_state(self, item_scheduler: LoopLikeScheduler, trampoline: Trampoline) -> Self:
+        return replace(self, item_scheduler=item_scheduler, trampoline=trampoline)
 

@@ -8,11 +8,13 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "guzzi-common",
     "guzzi-lambdatrace",
     "guzzi-contcert",
 ]
 
 [tool.uv.sources]
+guzzi-common = { workspace = true }
 guzzi-lambdatrace = { workspace = true }
 guzzi-contcert = { workspace = true }
 

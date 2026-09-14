@@ -2,9 +2,11 @@
 from abc import ABC, abstractmethod
 from logging import Logger
 
-from guzzi_contcert.abc import PairedErrorTrace
+from guzzi_common.typing import ErrorTrace
+
+from guzzi_contcert.abc import ContCertErrorTrace
 from guzzi_contcert.typing import ContCert
-from guzzi_scheduler.error_trace import init_triple_error_trace
+from guzzi_scheduler.error_trace import capture_contcert_error_trace
 from guzzi_scheduler.task import Task
 
 
@@ -17,7 +19,7 @@ class InstantScheduler(ABC):
     def schedule(
         self,
         task: Task,
-    ) -> ContCert: ...
+    ) -> ContCert | ErrorTrace: ...
 
     def _execute_task(
         self,
@@ -41,10 +43,9 @@ class InstantScheduler(ABC):
         )
 
         match result:
-            case PairedErrorTrace() as paired:
-                error = init_triple_error_trace(
+            case ContCertErrorTrace() as paired:
+                error = capture_contcert_error_trace(
                     msg=paired.msg,
-                    stack_error=paired.stack_error,
                     stack_cert=paired.stack_init,
                     stack_task=task.stack,
                 )

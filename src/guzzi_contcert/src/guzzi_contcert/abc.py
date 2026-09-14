@@ -1,9 +1,9 @@
 from .error_trace import (
-    ErrorTrace,
-    PairedErrorTrace,
+    ContCertErrorTrace,
 )
+from .contcert import ContCert
 
 __all__ = [
-    "ErrorTrace",
-    "PairedErrorTrace",
+    "ContCertErrorTrace",
+    "ContCert",
 ]

@@ -41,7 +41,7 @@ class ConcatMapFlowable[U, V](SingleChildFlowableNode[U, V]):
 
         n_state, result = self.child.unsafe_subscribe(
             state=state, 
-            args=args.copy(
+            args=args.update_basics(
                 observer=ConcatMapObserver(
                     downstream=args.observer,
                     func=self.func,

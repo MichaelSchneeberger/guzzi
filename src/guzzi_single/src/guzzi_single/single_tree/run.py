@@ -1,29 +1,31 @@
-from collections.abc import Callable, Coroutine
-from dataclasses import dataclass, replace
-from functools import wraps
+from collections.abc import Coroutine
+from dataclasses import dataclass
 import logging
 from logging import Logger
-from typing import Self, override
+from typing import override
 
+from guzzi_contcert import init_contcert_logger
 from guzzi_contcert.errors import ErrorTrace
 from guzzi_contcert.typing import ContCert
 
 from guzzi_lambdatrace import init_empty_lambda_trace
 import guzzi_scheduler as gs
-from guzzi_scheduler.typing import (
-    ContainedEventLoopScheduler,
-    LoopLikeScheduler,
-    Scheduler,
-)
 
+from guzzi_single.single_tree.fan_out.mutex.subscribe_args import MutexSubscribeArgsImpl
+from guzzi_single.single_tree.fan_out.task.subscribe_args import TaskSubscribeArgsImpl
 from guzzi_single.single_tree.notifications import Notification, OnError, OnSuccess
 from guzzi_single.single_tree.base_state import BaseState, BaseStateImpl
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.base_subscribe_args import (
     BaseSubscribeArgs,
-    init_subscribe_args,
+    BaseSubscribeArgsImpl,
 )
+
+
+@dataclass(frozen=True)
+class SubscribeArgsImpl(MutexSubscribeArgsImpl, TaskSubscribeArgsImpl, BaseSubscribeArgsImpl):
+    pass
 
 
 def convert_async[R](
@@ -128,9 +130,11 @@ def run[U, E](
                     return result
 
     state = BaseStateImpl(
+        contcert_logger=init_contcert_logger(error_logger),
         error_logger=error_logger,
         default_scheduler=scheduler,
         item_scheduler=scheduler,
+        trampoline=trampoline,
     )
 
     def scheduler_callable():
@@ -139,11 +143,13 @@ def run[U, E](
             _, result = source.subscribe(
                 state=state,
                 observer=MainObserver(),
-                args=init_subscribe_args(
+                args=SubscribeArgsImpl(
                     virtual_count=virtual_count,
                     async_index=async_index,
                     lambda_stack=init_empty_lambda_trace(),
                     scheduler=scheduler,
+                    task_observers={},
+                    mutexes={},
                 ),
             )
 

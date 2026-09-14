@@ -4,12 +4,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from threading import Lock
 
+from guzzi_common import capture_stack_summary
+from guzzi_common.error_trace import capture_error_trace
+from guzzi_common.typing import ErrorTrace, StackSummary
+
 from guzzi_contcert.error_trace import (
-    ErrorTrace,
-    StackSummary,
-    capture_single_error_trace,
-    capture_stack_summary,
-    capture_paired_error_trace,
+    capture_contcert_error_trace,
 )
 from guzzi_contcert.atomic_contcert import init_atomic_contcert
 from guzzi_contcert.contcert import ContCert
@@ -177,7 +177,7 @@ class AsyncIndexTranslation:
 
         match state:
             case Error(msg=error_msg):
-                return capture_single_error_trace(msg=error_msg)
+                return capture_error_trace(msg=error_msg)
 
             case _:
                 pass
@@ -188,9 +188,9 @@ class AsyncIndexTranslation:
         virtual_count: int,
         async_index: int,
     ) -> ContCert | ErrorTrace:
-        if async_index <= self.async_index:
+        if async_index >= self.async_index:
             error_msg = f"The requested async_index {async_index} must be greater than {self.async_index}."
-            tb = capture_paired_error_trace(
+            tb = capture_contcert_error_trace(
                 msg=error_msg,
                 stack_init=self.stack,
             )
@@ -204,7 +204,7 @@ class AsyncIndexTranslation:
 
         match state:
             case Error(msg=error_msg):
-                tb = capture_paired_error_trace(
+                tb = capture_contcert_error_trace(
                     msg=error_msg,
                     stack_init=self.stack,
                 )
@@ -226,6 +226,7 @@ class AsyncIndexTranslation:
         match cert:
             case ContCert():
                 sel_cert = cert
+
             case _:
                 match merge_result := merge(cert):
                     case ContCert():
@@ -243,7 +244,7 @@ class AsyncIndexTranslation:
 
         match state:
             case Error(msg=error_msg):
-                tb = capture_paired_error_trace(
+                tb = capture_contcert_error_trace(
                     msg=error_msg,
                     stack_init=self.stack,
                 )
@@ -262,7 +263,7 @@ class AsyncIndexTranslation:
         cert: ContCert | Iterable[ContCert] | None = None,
     ) -> ContCert | ErrorTrace:
         if cert is not None:
-            match decrease_result := self.decrease(cert=cert, stack=stack):
+            match decrease_result := self.decrease(cert=cert):
                 case ErrorTrace():
                     return decrease_result
                 case _:
@@ -276,7 +277,7 @@ class AsyncIndexTranslation:
 
         match state:
             case Error(msg=error_msg):
-                tb = capture_paired_error_trace(
+                tb = capture_contcert_error_trace(
                     msg=error_msg,
                     stack_init=self.stack,
                 )

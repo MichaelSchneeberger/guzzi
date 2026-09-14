@@ -1,4 +1,3 @@
-from .error_trace import capture_stack_summary
 from .atomic_contcert import (
     init_atomic_contcert,
     init_empty_contcert,
@@ -11,7 +10,6 @@ from . import typing
 from . import errors
 
 __all__ = [
-    "capture_stack_summary",
     "init_atomic_contcert",
     "init_empty_contcert",
     "init_async_index_translation",

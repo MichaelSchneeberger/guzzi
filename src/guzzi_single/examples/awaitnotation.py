@@ -36,12 +36,15 @@ def do[**P, R](
 @do
 async def gen_error():
 # def gen_error() -> Generator[None, None, str]:
+    print('gen_error')
     _ = await gs.from_value("hello 1")
     _ = await gs.from_value("hello 2")
     raise Exception("velo exception")
     return gs.from_value("hello 3")
 
 source = gen_error()
+
+print('run')
 
 result = gs.run(source)
 

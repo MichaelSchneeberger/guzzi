@@ -114,7 +114,7 @@ class ConnectableFlowableNode[V](FlowableNode[V]):
             def apply(self, state: State) -> State:
                 state, result = self.source.unsafe_subscribe(
                     state=state,
-                    args=args.copy(
+                    args=args.update_basics(
                         observer=self.observer,
                         virtual_count=1,
                     ),

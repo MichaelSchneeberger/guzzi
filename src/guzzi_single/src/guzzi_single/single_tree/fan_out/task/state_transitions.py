@@ -17,26 +17,6 @@ def init_state():
     )
 
 
-# def register_downstream_transition(
-#     p_state: TaskState,
-# ) -> ActiveState | OnSuccessState | OnErrorState | CancelledState | UnexpectedState:
-#     match p_state:
-#         case ActiveState(
-#             counter=counter,
-#         ):
-#             n_counter = counter + 1
-#
-#             return p_state.copy(
-#                 counter=n_counter,
-#             )
-#
-#         case OnSuccessState() | OnErrorState() | CancelledState():
-#             return p_state
-#
-#         case _:
-#             return UnexpectedState(f"Unknown State {p_state}")
-
-
 def subscribe_transition(
     p_state: TaskState, id: int
 ) -> ActiveState | OnSuccessState | OnErrorState | CancelledState | UnexpectedState:
