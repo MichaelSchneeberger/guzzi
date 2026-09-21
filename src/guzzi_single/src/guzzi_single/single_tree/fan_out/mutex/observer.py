@@ -5,10 +5,14 @@ from guzzi_common.abc import ErrorTrace
 from guzzi_contcert import init_async_index_translation
 from guzzi_contcert.typing import ContCert
 from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
-from guzzi_single.cancellable import Cancellable
+from guzzi_reactive_primitives.cancellable import Cancellable
 from guzzi_single.single_tree.fan_out.mutex.shared_memory import MutexSharedMemory
 from guzzi_single.single_tree.fan_out.mutex.state_transitions import release_transition
-from guzzi_single.single_tree.fan_out.mutex.states import ActiveState, IdleState, UnexpectedState
+from guzzi_single.single_tree.fan_out.mutex.states import (
+    ActiveState,
+    IdleState,
+    UnexpectedState,
+)
 from guzzi_single.single_tree.notifications import Notification
 from guzzi_single.single_tree.observer import Observer
 
@@ -20,7 +24,12 @@ class MutexObserver[U, E](Observer[U, E], Cancellable):
     upstream: Cancellable | None
     id: int
 
-    def release(self, item_scheduler: LoopLikeScheduler, trampoline: Trampoline, certificate: ContCert):
+    def release(
+        self,
+        item_scheduler: LoopLikeScheduler,
+        trampoline: Trampoline,
+        certificate: ContCert,
+    ):
         def log_error(msg: str):
             return self.shared.contcert_logger.error(
                 msg,
@@ -51,7 +60,9 @@ class MutexObserver[U, E](Observer[U, E], Cancellable):
         match state:
             # subscribe to the next pending source
             case ActiveState():
-                upstream_cert = self.shared.subscriptions[state.current](item_scheduler, trampoline)
+                upstream_cert = self.shared.subscriptions[state.current](
+                    item_scheduler, trampoline
+                )
                 return upstream_cert
 
             # consume async index translation
@@ -96,4 +107,8 @@ class MutexObserver[U, E](Observer[U, E], Cancellable):
         #     case ErrorTrace() as err:
         #         self.shared.error_logger.error(err.format())
 
-        return self.release(notification.p_item_scheduler, certificate=downstream_cert, trampoline=notification.p_trampoline)
+        return self.release(
+            notification.p_item_scheduler,
+            certificate=downstream_cert,
+            trampoline=notification.p_trampoline,
+        )

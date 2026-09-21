@@ -22,7 +22,7 @@ class FlowableNode[S, A, U, E](ABC):
     def discover(self, state: S) -> S: ...
 
     @abstractmethod
-    def assign_virtual_count(self, state: S, virtual_count: int, async_index: int) -> S: ...
+    def assign(self, state: S, virtual_count: int, async_index: int) -> S: ...
 
     @abstractmethod
     def unsafe_subscribe(
@@ -50,13 +50,13 @@ class SingleChildFlowableNode[S, A, U, V, E](FlowableNode[S, A, V, E], ABC):
         return self.p_child.discover(state)
 
     @override
-    def assign_virtual_count(
+    def assign(
         self,
         state: S,
         virtual_count: int,
         async_index: int,
     ) -> S:
-        return self.p_child.assign_virtual_count(state, virtual_count, async_index)
+        return self.p_child.assign(state, virtual_count, async_index)
 
 
 class TwoChildrenFlowableNode[S, A, L, R, V, E](FlowableNode[S, A, V, E], ABC):
@@ -82,14 +82,14 @@ class TwoChildrenFlowableNode[S, A, L, R, V, E](FlowableNode[S, A, V, E], ABC):
         return state
 
     @override
-    def assign_virtual_count(
+    def assign(
         self,
         state: S,
         virtual_count: int,
         async_index: int,
     ) -> S:
-        state = self.p_left.assign_virtual_count(state, virtual_count, async_index)
-        state = self.p_right.assign_virtual_count(state, virtual_count, async_index)
+        state = self.p_left.assign(state, virtual_count, async_index)
+        state = self.p_right.assign(state, virtual_count, async_index)
         return state
 
 
@@ -112,12 +112,12 @@ class MultiChildrenFlowableNode[S, A, U, V, E](FlowableNode[S, A, V, E], ABC):
         return state
 
     @override
-    def assign_virtual_count(
+    def assign(
         self,
         state: S,
         virtual_count: int,
         async_index: int,
     ) -> S:
         for child in self.p_children:
-            state = child.assign_virtual_count(state, virtual_count, async_index)
+            state = child.assign(state, virtual_count, async_index)
         return state

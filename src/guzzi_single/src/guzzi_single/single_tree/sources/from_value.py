@@ -1,8 +1,7 @@
 from dataclasses import dataclass
 from typing import Never, override
 
-
-from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
+from guzzi_reactive_primitives.typing import ItemScheduler
 
 from guzzi_single.single_tree.notifications import init_on_success
 from guzzi_single.single_tree.observer import Observer
@@ -15,7 +14,9 @@ type E = Never
 
 
 @dataclass(frozen=True)
-class FromValue[S: BaseState, A: BaseSubscribeArgs, U](SingleLeave[S, A, U, E]):
+class FromValue[S: BaseState, A: BaseSubscribeArgs, U](
+    SingleLeave[S, A, U, E],
+):
     value: U
 
     @override
@@ -30,13 +31,11 @@ class FromValue[S: BaseState, A: BaseSubscribeArgs, U](SingleLeave[S, A, U, E]):
         state: S,
         observer: Observer[U, E],
         args: A,
-        trampoline: Trampoline,
-        item_scheduler: LoopLikeScheduler,
+        item_scheduler: ItemScheduler,
     ):
         return observer.notify(
             init_on_success(
                 self.value,
-                trampoline=trampoline,
                 item_scheduler=item_scheduler,
             )
         )

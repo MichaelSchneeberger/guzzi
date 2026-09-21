@@ -3,12 +3,16 @@ from typing import override
 
 from guzzi_contcert.typing import ContCert
 from guzzi_scheduler.abc import Cancellation
+from guzzi_reactive_primitives.item_scheduler import ItemScheduler
 
 
 class Cancellable(ABC):
     @abstractmethod
-    def cancel(self, certificate: ContCert):
-        ...
+    def cancel(
+        self,
+        certificate: ContCert,
+        item_scheduler: ItemScheduler,
+    ) -> None: ...
 
 
 class CancellationState(Cancellation, Cancellable):
@@ -16,7 +20,11 @@ class CancellationState(Cancellation, Cancellable):
         self._certificate: ContCert | None = None
 
     @override
-    def cancel(self, certificate: ContCert):
+    def cancel(
+        self,
+        certificate: ContCert,
+        pair: ItemScheduler,
+    ):
         self._certificate = certificate
 
     @override
@@ -26,4 +34,3 @@ class CancellationState(Cancellation, Cancellable):
 
 def init_cancellation_state():
     return CancellationState()
-

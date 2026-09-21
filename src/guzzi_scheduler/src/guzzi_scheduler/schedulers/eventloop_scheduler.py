@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from logging import Logger
 from threading import Condition, Lock, Thread
 from typing import override
@@ -217,7 +217,9 @@ def schedule_delayed_transition(
             return UnexpectedState(p_state)
 
 
-def stop_request_transition(p_state: EventLoopState) -> Active | Terminated | Error | StopError | UnexpectedState:
+def stop_request_transition(
+    p_state: EventLoopState,
+) -> Active | Terminated | Error | StopError | UnexpectedState:
     match p_state:
         case Active(
             n_immediate=n_immediate,
@@ -245,7 +247,8 @@ def stop_request_transition(p_state: EventLoopState) -> Active | Terminated | Er
 
 @dataclass
 class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
-    error_logger: Logger
+    error_logger: Logger = field(repr=False)
+    return_immediate: bool
     condition: Condition
     immediate_tasks: deque[Task]
     delayed_tasks_lock: Lock
@@ -276,9 +279,14 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
                 case ImmediateTaskReady():
                     next_task = immediate_tasks.popleft()
 
-                    self._execute_task(
+                    match self._execute_task(
                         task=next_task,
-                    )
+                    ):
+                        case None:
+                            pass
+
+                        case ErrorTrace() as err:
+                            self.error_logger.error(err.format())
 
                 case DelayedTaskPending():
                     with self.delayed_tasks_lock:
@@ -293,11 +301,16 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
                             self.state = state
 
                         match state:
-                            case UnexpectedState(msg):
-                                self.error_logger.error(msg)
-
                             case Active():
                                 immediate_tasks.append(next_task)
+
+                            case UnexpectedState():
+                                error = capture_error_trace(state.p_msg)
+
+                                if self.return_immediate:
+                                    return error
+                                else:
+                                    self.error_logger.error(error.format())
 
                     else:
                         with self.delayed_tasks_lock:
@@ -306,6 +319,7 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
                         timedelta = (
                             next_task.duetime - datetime.datetime.now()
                         ).total_seconds()
+
                         if 0 < timedelta:
                             with condition:
                                 _ = condition.wait(timedelta)
@@ -313,8 +327,13 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
                 case Terminated():
                     break
 
-                case UnexpectedState(msg):
-                    self.error_logger.error(msg)
+                case UnexpectedState():
+                    error = capture_error_trace(state.p_msg)
+
+                    if self.return_immediate:
+                        return error
+                    else:
+                        self.error_logger.error(error.format())
 
     @override
     def now(self):
@@ -336,11 +355,10 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
 
         match state:
             case StopError():
-                event_trace = capture_stopped_error_trace(
+                return capture_stopped_error_trace(
                     msg=state.p_msg,
                     stack_stop=self.stack_stop,
                 )
-                self.error_logger.error(event_trace.format())
 
             case Error(msg):
                 return capture_error_trace(msg)
@@ -391,11 +409,10 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
 
         match state:
             case StopError():
-                event_trace = capture_stopped_error_trace(
+                return capture_stopped_error_trace(
                     msg=state.p_msg,
                     stack_stop=self.stack_stop,
                 )
-                self.error_logger.error(event_trace.format())
 
             case Error(msg):
                 return capture_error_trace(msg)
@@ -408,7 +425,7 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
 
     def stop(
         self,
-    ) -> None:
+    ) -> None | ErrorTrace:
         """
         The stop function is capable of creating the finishing Continuation
         """
@@ -420,7 +437,7 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
             self.state: EventLoopState = state
 
             match state:
-                case Error():
+                case ErrorBase():
                     pass
 
                 case _:
@@ -430,48 +447,50 @@ class EventLoopSchedulerBase(LoopLikeScheduler, Scheduler):
 
         match state:
             case StopError():
-                event_trace = capture_stopped_error_trace(
+                return capture_stopped_error_trace(
                     msg=state.p_msg,
                     stack_stop=self.stack_stop,
                 )
-                self.error_logger.error(event_trace.format())
+                # self.error_logger.error(event_trace.format())
 
             case Error(msg):
-                self.error_logger.error(msg)
+                # self.error_logger.error(msg)
+                return capture_error_trace(msg=msg)
 
             case _:
                 pass
 
-    """ Implement abstract methods from InstantScheduler """
-
-    @property
-    @override
-    def p_error_logger(self) -> Logger:
-        return self.error_logger
+    # """ Implement abstract methods from InstantScheduler """
+    #
+    # @property
+    # @override
+    # def p_error_logger(self) -> Logger:
+    #     return self.error_logger
 
 
 @dataclass
 class EventLoopScheduler(EventLoopSchedulerBase):
-    def start(self):
+    def start(self) -> None | ErrorTrace:
         with self.condition:
             state = start_transition(self.state, n_immediate=0)
             self.state: EventLoopState = state
 
         match state:
             case StopError():
-                event_trace = capture_stopped_error_trace(
+                return capture_stopped_error_trace(
                     msg=state.p_msg,
                     stack_stop=self.stack_stop,
                 )
-                self.error_logger.error(event_trace.format())
+                # self.error_logger.error(event_trace.format())
 
             case Error(msg):
-                self.error_logger.error(msg)
+                # self.error_logger.error(msg)
+                return capture_error_trace(msg=msg)
 
             case _:
                 pass
 
-        self._loop()
+        return self._loop()
 
     def run(
         self,
@@ -490,14 +509,25 @@ class EventLoopScheduler(EventLoopSchedulerBase):
 
         cert = self.schedule(task)
 
-        self._loop()
+        match self._loop():
+            case None:
+                pass
+            case ErrorTrace() as error:
+                return error
 
         return cert
 
 
-def init_event_loop_scheduler(error_logger: Logger):
+def init_event_loop_scheduler(
+    error_logger: Logger,
+    return_immediate: bool | None = None,
+):
+    if return_immediate is None:
+        return_immediate = False
+
     return EventLoopScheduler(
         error_logger=error_logger,
+        return_immediate=return_immediate,
         condition=Condition(),
         state=Initial(),
         immediate_tasks=deque(),
@@ -548,7 +578,11 @@ class ContainedEventLoopScheduler(ContCertProvider, EventLoopSchedulerBase):
             cert=cert,
         )
 
-        self._loop()
+        match self._loop():
+            case None:
+                pass
+            case ErrorTrace() as error:
+                return error
 
         return self.p_provider_cert
 
@@ -568,18 +602,23 @@ class ContainedEventLoopScheduler(ContCertProvider, EventLoopSchedulerBase):
     def p_provider_lock(self) -> Lock:
         return self.provider_lock
 
-    @property
-    @override
-    def p_error_logger(self) -> Logger:
-        return self.error_logger
+    # @property
+    # @override
+    # def p_error_logger(self) -> Logger:
+    #     return self.error_logger
 
 
 def init_contained_event_loop_scheduler(
     error_logger: Logger,
     async_index: int,
+    return_immediate: bool | None = None,
 ):
+    if return_immediate is None:
+        return_immediate = False
+
     return ContainedEventLoopScheduler(
         error_logger=error_logger,
+        return_immediate=return_immediate,
         provider_lock=Lock(),
         provider_cert=init_empty_contcert(async_index=async_index),
         condition=Condition(),

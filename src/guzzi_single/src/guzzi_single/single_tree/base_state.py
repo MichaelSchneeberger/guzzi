@@ -3,23 +3,17 @@ from dataclasses import dataclass, replace
 from logging import Logger
 from typing import Self, override
 
+from guzzi_reactive_primitives.typing import ItemScheduler
+
 from guzzi_contcert.typing import ContCertLogger
-from guzzi_scheduler.typing import LoopLikeScheduler, Scheduler, Trampoline
+from guzzi_scheduler.typing import Scheduler
 
 
 class BaseState(ABC):
 
     @property
     @abstractmethod
-    def p_trampoline(self) -> Trampoline: ...
-
-    @property
-    @abstractmethod
-    def p_item_scheduler(self) -> LoopLikeScheduler:
-        """
-        Sources must schedule items on this scheduler
-        to ensure that no items are emitted before subscription or requesting new items terminated
-        """
+    def p_item_scheduler(self) -> ItemScheduler: ...
 
     @property
     @abstractmethod
@@ -34,25 +28,22 @@ class BaseState(ABC):
     def p_contcert_logger(self) -> ContCertLogger: ...
 
     @abstractmethod
-    def derive_state(self, item_scheduler: LoopLikeScheduler, trampoline: Trampoline) -> Self: ...
+    def derive_state(
+        self,
+        item_scheduler: ItemScheduler,
+    ) -> Self: ...
 
 
-@dataclass
+@dataclass(frozen=True)
 class BaseStateImpl(BaseState):
-    trampoline: Trampoline
-    item_scheduler: LoopLikeScheduler
+    item_scheduler: ItemScheduler
     default_scheduler: Scheduler
     error_logger: Logger
     contcert_logger: ContCertLogger
 
     @property
     @override
-    def p_trampoline(self) -> Trampoline:
-        return self.trampoline
-
-    @property
-    @override
-    def p_item_scheduler(self) -> LoopLikeScheduler:
+    def p_item_scheduler(self) -> ItemScheduler:
         return self.item_scheduler
 
     @property
@@ -71,6 +62,8 @@ class BaseStateImpl(BaseState):
         return self.contcert_logger
 
     @override
-    def derive_state(self, item_scheduler: LoopLikeScheduler, trampoline: Trampoline) -> Self:
-        return replace(self, item_scheduler=item_scheduler, trampoline=trampoline)
-
+    def derive_state(
+        self,
+        item_scheduler: ItemScheduler,
+    ) -> Self:
+        return replace(self, item_scheduler=item_scheduler)

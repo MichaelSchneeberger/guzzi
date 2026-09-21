@@ -2,6 +2,7 @@
 from abc import ABC, abstractmethod
 from logging import Logger
 
+from guzzi_common.error_trace import capture_error_trace
 from guzzi_common.typing import ErrorTrace
 
 from guzzi_contcert.abc import ContCertErrorTrace
@@ -11,9 +12,9 @@ from guzzi_scheduler.task import Task
 
 
 class InstantScheduler(ABC):
-    @property
-    @abstractmethod
-    def p_error_logger(self) -> Logger: ...
+    # @property
+    # @abstractmethod
+    # def p_error_logger(self) -> Logger: ...
 
     @abstractmethod
     def schedule(
@@ -24,7 +25,7 @@ class InstantScheduler(ABC):
     def _execute_task(
         self,
         task: Task,
-    ) -> None:
+    ) -> None | ErrorTrace:
         # if task it cancelled, retrieve certificate from is_cancelled
         if task.cancellation and (cont_cert := task.cancellation.is_cancelled()):
             pass
@@ -35,7 +36,8 @@ class InstantScheduler(ABC):
 
             if not isinstance(cont_cert, ContCert):  # pyright: ignore[reportUnnecessaryIsInstance]
                 error_msg = f"The callable {task.callable} returned non valid certificate {cont_cert}."
-                self.p_error_logger.error(error_msg)
+                # self.p_error_logger.error(error_msg)
+                return capture_error_trace(msg=error_msg)
 
         result = cont_cert.consume(
             virtual_count=task.virtual_count,
@@ -49,7 +51,9 @@ class InstantScheduler(ABC):
                     stack_cert=paired.stack_init,
                     stack_task=task.stack,
                 )
-                self.p_error_logger.error(error.format())
+                return error
+                # self.p_error_logger.error(error.format())
+
             case _:
                 pass
 

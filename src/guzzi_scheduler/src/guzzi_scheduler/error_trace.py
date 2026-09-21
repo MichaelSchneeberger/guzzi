@@ -7,7 +7,7 @@ from guzzi_common.typing import ErrorTrace, StackSummary
 
 @dataclass
 class StoppedErrorTrace(ErrorTrace):
-    stack_stop: StackSummary
+    stack_stop: StackSummary | None
     stack_error: StackSummary
     msg: str
 
@@ -22,7 +22,7 @@ class StoppedErrorTrace(ErrorTrace):
             yield "Scheduler Stopped Traceback:"
             yield ""
             yield "Scheduler stopped at:"
-            yield self.stack_stop.format()
+            yield self.stack_stop.format() if self.stack_stop else "Not available"
             yield ""
             yield "Exception raised at:"
             yield self.stack_error.format()
@@ -35,7 +35,7 @@ class StoppedErrorTrace(ErrorTrace):
 def capture_stopped_error_trace(
     msg: str,
     # stack_error: StackSummary,
-    stack_stop: StackSummary,
+    stack_stop: StackSummary | None,
 ) -> StoppedErrorTrace:
     return StoppedErrorTrace(
         stack_stop=stack_stop,

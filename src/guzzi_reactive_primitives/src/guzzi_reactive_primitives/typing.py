@@ -1,6 +1,8 @@
-from guzzi_reactive_primitives.cancellable import CancellationState, Cancellable
+from .cancellable import CancellationState, Cancellable
+from .item_scheduler import ItemScheduler
 
 __all__ = [
     "CancellationState",
     "Cancellable",
+    "ItemScheduler",
 ]

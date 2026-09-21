@@ -42,21 +42,19 @@ class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer
                     )
                     n_notification = init_on_error(
                         exception=error,
-                        trampoline=notification.p_trampoline,
                         item_scheduler=notification.p_item_scheduler,
                     )
                     return self.observer.notify(n_notification)
 
                 state = self.state.derive_state(
                     item_scheduler=notification.p_item_scheduler,
-                    trampoline=notification.p_trampoline,
                 )
 
                 # subscribe inner continuation monad
                 try:
                     state = inner.discover(state)
 
-                    state = inner.assign_virtual_count(
+                    state = inner.assign(
                         state=state,
                         virtual_count=self.args.p_virtual_count,
                         async_index=self.args.p_async_index,
@@ -79,7 +77,6 @@ class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer
                     )
                     n_notification = init_on_error(
                         exception=error,
-                        trampoline=notification.p_trampoline,
                         item_scheduler=notification.p_item_scheduler,
                     )
                     return self.observer.notify(n_notification)

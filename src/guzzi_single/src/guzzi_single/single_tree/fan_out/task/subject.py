@@ -38,7 +38,7 @@ class TaskSubject[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, 
         return state
 
     @override
-    def assign_virtual_count(
+    def assign(
         self,
         state: S,
         virtual_count: int,

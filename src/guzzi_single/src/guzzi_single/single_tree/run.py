@@ -4,6 +4,8 @@ import logging
 from logging import Logger
 from typing import override
 
+from guzzi_reactive_primitives import init_item_scheduler
+
 from guzzi_contcert import init_contcert_logger
 from guzzi_contcert.errors import ErrorTrace
 from guzzi_contcert.typing import ContCert
@@ -12,6 +14,7 @@ from guzzi_lambdatrace import init_empty_lambda_trace
 import guzzi_scheduler as gs
 
 from guzzi_single.single_tree.fan_out.mutex.subscribe_args import MutexSubscribeArgsImpl
+from guzzi_single.single_tree.fan_out.share import ShareSingleStateImpl
 from guzzi_single.single_tree.fan_out.task.subscribe_args import TaskSubscribeArgsImpl
 from guzzi_single.single_tree.notifications import Notification, OnError, OnSuccess
 from guzzi_single.single_tree.base_state import BaseState, BaseStateImpl
@@ -24,7 +27,14 @@ from guzzi_single.single_tree.base_subscribe_args import (
 
 
 @dataclass(frozen=True)
-class SubscribeArgsImpl(MutexSubscribeArgsImpl, TaskSubscribeArgsImpl, BaseSubscribeArgsImpl):
+class SubscribeArgsImpl(
+    MutexSubscribeArgsImpl, TaskSubscribeArgsImpl, BaseSubscribeArgsImpl
+):
+    pass
+
+
+@dataclass(frozen=True)
+class StateImpl(ShareSingleStateImpl, BaseStateImpl):
     pass
 
 
@@ -101,9 +111,7 @@ def run[U, E](
         error_logger=error_logger,
         async_index=async_index,
     )
-    trampoline = gs.init_trampoline(
-        error_logger=error_logger,
-    )
+    trampoline = gs.init_trampoline(error_logger=error_logger)
 
     virtual_count = 1
 
@@ -129,13 +137,26 @@ def run[U, E](
                 case _:
                     return result
 
-    state = BaseStateImpl(
-        contcert_logger=init_contcert_logger(error_logger),
+    contcert_logger = init_contcert_logger(error_logger)
+
+    state = StateImpl(
+        contcert_logger=contcert_logger,
         error_logger=error_logger,
         default_scheduler=scheduler,
-        item_scheduler=scheduler,
-        trampoline=trampoline,
+        item_scheduler=init_item_scheduler(
+            scheduler=scheduler,
+            trampoline=trampoline,
+            contcert_logger=contcert_logger,
+            error_logger=error_logger,
+        ),
+        discover={},
+        assign={},
+        share_single_observers={},
     )
+
+    state = source.discover(state)
+    # print(state)
+    state = source.assign(state, virtual_count=virtual_count, async_index=async_index)
 
     def scheduler_callable():
 
@@ -161,6 +182,7 @@ def run[U, E](
             async_index=async_index,
             cancellation=None,
         )
+
         return trampoline.run(task=task)
 
     task = gs.init_task(

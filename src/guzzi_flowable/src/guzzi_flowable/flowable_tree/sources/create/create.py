@@ -82,13 +82,13 @@ class Create[S: BaseState, A: BaseSubscribeArgs, U, E](FlowableNode[S, A, U, E])
         return self.source.discover(state)
 
     @override
-    def assign_virtual_count(
+    def assign(
         self,
         state: S,
         virtual_count: int,
         async_index: int,
     ) -> S:
-        return self.source.assign_virtual_count(state, virtual_count, async_index)
+        return self.source.assign(state, virtual_count, async_index)
 
 
 def init_create[S: BaseState, A: BaseSubscribeArgs, U, E](

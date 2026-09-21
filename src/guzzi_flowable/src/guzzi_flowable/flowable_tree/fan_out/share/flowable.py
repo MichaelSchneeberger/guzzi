@@ -103,7 +103,7 @@ class ShareFlowableNode[S: ShareFlowableState, A: BaseSubscribeArgs, U, E](
         return state
 
     @override
-    def assign_virtual_count(
+    def assign(
         self,
         state: S,
         virtual_count: int,
@@ -132,7 +132,7 @@ class ShareFlowableNode[S: ShareFlowableState, A: BaseSubscribeArgs, U, E](
         )
 
         if flowable_count_map[self] == 0:
-            return self.child.assign_virtual_count(state, virtual_count_map[self], async_index_map[self])
+            return self.child.assign(state, virtual_count_map[self], async_index_map[self])
         else:
             return state
 

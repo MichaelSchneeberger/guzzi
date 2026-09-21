@@ -5,11 +5,14 @@ from collections.abc import Generator
 from dataclasses import dataclass, replace
 from typing import Callable, Self, override
 
+from guzzi_reactive_primitives.abc import DefaultNode
+
 from guzzi_contcert.typing import ContCert
 
 from guzzi_single.single_tree.fan_out.mutex.mutex import Mutex
 from guzzi_single.single_tree.fan_out.mutex.single_acquire import AcquireSingleNode
 from guzzi_single.single_tree.fan_out.mutex.single_mutex import MutexSingleNode
+from guzzi_single.single_tree.fan_out.share import ShareSingleNode
 from guzzi_single.single_tree.fan_out.task.single import init_connectable_node
 from guzzi_single.single_tree.fan_out.task.subject import TaskSubject
 from guzzi_single.single_tree.observer import Observer
@@ -23,7 +26,10 @@ from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 # E1 = TypeVar("E1", contravariant=True)
 
 @dataclass(frozen=True)
-class Single[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildSingleNode[S, A, U, U, E, E]):
+class Single[S: BaseState, A: BaseSubscribeArgs, U, E](
+        SingleChildSingleNode[S, A, U, U, E, E],
+        DefaultNode[S],
+):
     child: SingleNode[S, A, U, E]
 
     # used for the donotation.do notation
@@ -62,6 +68,9 @@ class Single[S: BaseState, A: BaseSubscribeArgs, U, E](SingleChildSingleNode[S, 
         return self.copy(
             child=child,
         )
+
+    def share(self):
+        return self.copy(ShareSingleNode(child=self.child))
 
     """ Implement abstract methods from SingleChildSingleNode """
 

@@ -21,9 +21,9 @@ class ContCertProvider(ABC):
     @abstractmethod
     def p_provider_lock(self) -> Lock: ...
 
-    @property
-    @abstractmethod
-    def p_error_logger(self) -> Logger: ...
+    # @property
+    # @abstractmethod
+    # def p_error_logger(self) -> Logger: ...
 
     def provide_cont_cert(
         self,

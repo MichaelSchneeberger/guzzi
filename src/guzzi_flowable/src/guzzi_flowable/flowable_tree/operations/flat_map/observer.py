@@ -92,7 +92,7 @@ class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E1, E2](
                         try:
                             n_subscription_state = inner.discover(n_subscription_state)
 
-                            n_subscription_state = inner.assign_virtual_count(
+                            n_subscription_state = inner.assign(
                                 state=n_subscription_state,
                                 virtual_count=self.args.p_virtual_count,
                                 async_index=self.args.p_async_index,

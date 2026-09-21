@@ -39,13 +39,14 @@ class Terminated(TrampolineState): ...
 @dataclass
 class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
     error_logger: Logger
+    return_immediate: bool
     deque: deque[Task]
     state_lock: Lock
     state: TrampolineState
 
     def _loop(
         self,
-    ) -> None:
+    ) -> None | ErrorTrace:
         while True:
             with self.state_lock:
                 match self.state:
@@ -56,8 +57,24 @@ class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
                         else:
                             self.state = Active(n_deque=n_deque - 1)
 
+                    case _:
+                        error = capture_error_trace(f"Unexpected state {self.state}")
+                        if self.return_immediate:
+                            return error
+                        else:
+                            self.error_logger.error(error.format())
+
             next_task = self.deque.popleft()
-            self._execute_task(next_task)
+
+            match self._execute_task(next_task):
+                case None:
+                    pass
+
+                case ErrorTrace() as error:
+                    if self.return_immediate:
+                        return error
+                    else:
+                        self.error_logger.error(error.format())
 
     @override
     def schedule(
@@ -72,7 +89,7 @@ class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
 
                 case Initial():
                     error_msg = "The scheduler has not been started."
-                    self.p_error_logger.error(error_msg)
+                    return capture_error_trace(error_msg)
 
                 case Terminated():
                     error_msg = "The scheduler has already been terminated."
@@ -80,7 +97,7 @@ class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
 
                 case _:
                     error_msg = f"Unexpected State {self.state}."
-                    self.p_error_logger.error(error_msg)
+                    return capture_error_trace(error_msg)
 
         self.deque.append(task)
         return gc.init_atomic_contcert(
@@ -88,20 +105,13 @@ class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
             async_index=task.async_index,
         )
 
-    """ Implement abstract methods from InstantScheduler """
-
-    @property
-    @override
-    def p_error_logger(self) -> Logger:
-        return self.error_logger
-
 
 @dataclass()
 class Trampoline(TrampolineSchedulerBase):
     def run(
         self,
         task: Task,
-    ) -> ContCert:
+    ) -> ContCert | ErrorTrace:
         with self.state_lock:
             match self.state:
                 case Initial():
@@ -109,22 +119,41 @@ class Trampoline(TrampolineSchedulerBase):
 
                 case _:
                     error_msg = "Trampoline has already been started."
-                    self.p_error_logger.error(error_msg)
+                    return capture_error_trace(error_msg)
 
         # The returned certificate is discarded as it is replaced
         # by the certificate generated from stop() method.
-        cert = self.schedule(
+        schedule_result = self.schedule(
             task=task,
         )
 
-        self._loop()
+        match schedule_result:
+            case ContCert() as cert:
+                pass
+
+            case ErrorTrace() as err:
+                return err
+
+        match self._loop():
+            case None:
+                pass
+
+            case ErrorTrace() as err:
+                return err
 
         return cert
 
 
-def init_trampoline(error_logger: Logger):
+def init_trampoline(
+    error_logger: Logger,
+    return_immediate: bool | None = None,
+):
+    if return_immediate is None:
+        return_immediate = False
+
     return Trampoline(
         error_logger=error_logger,
+        return_immediate=return_immediate,
         deque=deque(),
         state_lock=Lock(),
         state=Initial(),
@@ -139,33 +168,37 @@ class ContainedTrampoline(ContCertProvider, TrampolineSchedulerBase):
     def run(
         self,
         task: Task,
-    ) -> ContCert:
+    ) -> None | ErrorTrace:
         with self.state_lock:
             match self.state:
                 case Initial():
                     self.state: TrampolineState = Active(n_deque=0)
 
                 case _:
-                    raise Exception("Trampoline has already been started.")
+                    error_msg = "Trampoline has already been started."
+                    return capture_error_trace(error_msg)
 
-        cert = self.schedule(
+        schedule_result = self.schedule(
             task=task,
         )
+
+        match schedule_result:
+            case ContCert() as cert:
+                pass
+
+            case ErrorTrace() as err:
+                return err
 
         self.provide_cont_cert(
             cert=cert,
         )
 
-        self._loop()
+        match self._loop():
+            case None:
+                pass
 
-        return self.p_provider_cert
-
-    """ Implement abstract methods from InstantScheduler """
-
-    @property
-    @override
-    def p_error_logger(self) -> Logger:
-        return self.error_logger
+            case ErrorTrace() as err:
+                return err
 
     """ Implement abstract methods from guzzi_contcertProvider """
 
@@ -187,9 +220,14 @@ class ContainedTrampoline(ContCertProvider, TrampolineSchedulerBase):
 def init_contained_trampoline(
     error_logger: Logger,
     async_index: int,
+    return_immediate: bool | None = None,
 ):
+    if return_immediate is None:
+        return_immediate = False
+
     return ContainedTrampoline(
         error_logger=error_logger,
+        return_immediate=return_immediate,
         provider_lock=Lock(),
         provider_cert=gc.init_empty_contcert(async_index=async_index),
         deque=deque(),

@@ -17,6 +17,7 @@ from .single.from_ import (
     schedule_relative,
     sleep,
     schedule_absolute,
+    zip,
 )
 from . import typing
 from . import abc
@@ -38,6 +39,7 @@ __all__ = [
     "schedule_relative",
     "sleep",
     "schedule_absolute",
+    "zip",
     "typing",
     "abc",
     "impl",

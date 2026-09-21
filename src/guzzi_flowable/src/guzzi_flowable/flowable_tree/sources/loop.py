@@ -75,11 +75,11 @@ class ConnectableFlowableNode[V](FlowableNode[V]):
         )
         return state.connections[self].discover(state)
 
-    # def assign_virtual_count(self, state: State, _):
+    # def assign(self, state: State, _):
     #     # state = state.copy(
     #     #     discovered_connectables=state.discovered_connectables + [self]
     #     # )
-    #     return state.connections[self].assign_virtual_count(state, 1)
+    #     return state.connections[self].assign(state, 1)
 
     @override
     def unsafe_subscribe(
@@ -108,8 +108,8 @@ class ConnectableFlowableNode[V](FlowableNode[V]):
             def discover(self, state: State) -> State:
                 return self.source.discover(state)
 
-            def assign_virtual_count(self, state: State, virtual_count: int) -> State:
-                return self.source.assign_virtual_count(state, virtual_count)
+            def assign(self, state: State, virtual_count: int) -> State:
+                return self.source.assign(state, virtual_count)
 
             def apply(self, state: State) -> State:
                 state, result = self.source.unsafe_subscribe(

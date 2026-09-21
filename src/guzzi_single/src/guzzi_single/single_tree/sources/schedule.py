@@ -1,10 +1,13 @@
-
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Never, override
+
+from guzzi_common.abc import ErrorTrace
+from guzzi_reactive_primitives import schedule_item
+from guzzi_reactive_primitives.typing import ItemScheduler
 
 from guzzi_contcert.typing import ContCert
 import guzzi_scheduler as gs
@@ -15,16 +18,20 @@ from guzzi_scheduler.typing import (
     Task,
 )
 
-from guzzi_single.cancellable import init_cancellation_state
+from guzzi_reactive_primitives.cancellable import init_cancellation_state
 from guzzi_single.single_tree.notifications import init_on_success
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
-from guzzi_single.single_tree.subscription_result import SubscriptionResult, init_subscription_result
+from guzzi_single.single_tree.subscription_result import (
+    SubscriptionResult,
+    init_subscription_result,
+)
 
 
 type E = Never
+
 
 @dataclass(frozen=True)
 class ScheduleBase[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
@@ -34,7 +41,7 @@ class ScheduleBase[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
     def _get_scheduler(self, default_scheduler: Scheduler) -> U: ...
 
     @abstractmethod
-    def _schedule(self, task: Task, scheduler: U) -> ContCert: ...
+    def _schedule(self, task: Task, scheduler: U) -> ContCert | ErrorTrace: ...
 
     """ Implement abstract methods from SingleNode """
 
@@ -43,7 +50,7 @@ class ScheduleBase[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
         return state
 
     @override
-    def assign_virtual_count(
+    def assign(
         self,
         state: S,
         virtual_count: int,
@@ -66,51 +73,34 @@ class ScheduleBase[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
             scheduler = self._get_scheduler(state.p_default_scheduler)
 
             def schedule_task_callable():
-                def inner_item_task_callable():
-                    trampoline = gs.init_trampoline(
-                        error_logger=state.p_error_logger,
-                    )
 
-                    def trampoline_task_callable():
-                        return observer.notify(
-                            init_on_success(
-                                item=scheduler,
-                                trampoline=trampoline,
-                                item_scheduler=item_scheduler,
-                            )
+                def schedule_on_success(item_scheduler: ItemScheduler):
+                    return observer.notify(
+                        init_on_success(
+                            item=scheduler,
+                            item_scheduler=item_scheduler,
                         )
-
-                    return trampoline.run(
-                        gs.init_task(
-                            callable=trampoline_task_callable,
-                            virtual_count=args.p_virtual_count,
-                            async_index=args.p_async_index,
-                            cancellation=cancellation,
-                        ),
                     )
 
                 match scheduler:
-                    case LoopLikeScheduler():
-                        item_scheduler = scheduler
-                        return inner_item_task_callable()
+                    case LoopLikeScheduler() as n_scheduler:
+                        pass
 
                     case _:
-                        item_scheduler = gs.init_trampoline(
-                            error_logger=state.p_error_logger,
-                        )
+                        n_scheduler = gs.init_trampoline(error_logger=state.p_error_logger)
 
-                        cert = item_scheduler.schedule(
-                            gs.init_task(
-                                callable=inner_item_task_callable,
-                                virtual_count=args.p_virtual_count,
-                                async_index=args.p_async_index,
-                                cancellation=cancellation,
-                            ),
+                        return schedule_item(
+                            scheduler=n_scheduler,
+                            contcert_logger=state.p_contcert_logger,
+                            error_logger=state.p_error_logger,
+                            callable=schedule_on_success,
+                            virtual_count=args.p_virtual_count,
+                            async_index=args.p_async_index,
+                            cancellation=cancellation,
                         )
-                        return cert
 
             # execute OnNext on dedicated scheduler
-            cert = self._schedule(
+            match self._schedule(
                 task=gs.init_task(
                     callable=schedule_task_callable,
                     virtual_count=args.p_virtual_count,
@@ -118,24 +108,43 @@ class ScheduleBase[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
                     cancellation=cancellation,
                 ),
                 scheduler=scheduler,
-            )
+            ):
+                case ContCert() as cert:
+                    pass
+
+                case ErrorTrace() as err:
+                    cert = state.p_contcert_logger.error(
+                        msg=err.format(),
+                        virtual_count=args.p_virtual_count,
+                        async_index=args.p_async_index,
+                    )
+
             return cert
 
         # ensures synchronization of the first item when subscribing
-        cert = state.p_item_scheduler.schedule(
+        # no need to initialize a trampoline
+        match state.p_item_scheduler.scheduler.schedule(
             gs.init_task(
                 callable=item_task_callable,
                 virtual_count=args.p_virtual_count,
                 async_index=args.p_async_index,
                 cancellation=cancellation,
             ),
-        )
+        ):
+            case ContCert() as cert:
+                pass
+
+            case ErrorTrace() as err:
+                cert = state.p_contcert_logger.error(
+                    msg=err.format(),
+                    virtual_count=args.p_virtual_count,
+                    async_index=args.p_async_index,
+                )
+
         return state, init_subscription_result(
             certificate=cert,
             cancellable=cancellation,
         )
-
-
 
 
 @dataclass(frozen=True)
@@ -153,7 +162,7 @@ class ScheduleOn[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
         return self.scheduler
 
     @override
-    def _schedule(self, task: Task, scheduler: U) -> ContCert:
+    def _schedule(self, task: Task, scheduler: U) -> ContCert | ErrorTrace:
         return scheduler.schedule(task)
 
 
@@ -166,10 +175,9 @@ class init_schedule_on[S: BaseState, A: BaseSubscribeArgs]:
             scheduler=scheduler,
         )
 
+
 @dataclass(frozen=True)
-class Sleep[S: BaseState, A: BaseSubscribeArgs](
-    ScheduleBase[S, A, Scheduler]
-):
+class Sleep[S: BaseState, A: BaseSubscribeArgs](ScheduleBase[S, A, Scheduler]):
     duetime: float
 
     @override
@@ -181,7 +189,7 @@ class Sleep[S: BaseState, A: BaseSubscribeArgs](
         return default_scheduler
 
     @override
-    def _schedule(self, task: Task, scheduler: Scheduler) -> ContCert:
+    def _schedule(self, task: Task, scheduler: Scheduler) -> ContCert | ErrorTrace:
         return scheduler.schedule_relative(
             task=task,
             duetime=self.duetime,
@@ -196,6 +204,7 @@ class init_sleep[S: BaseState, A: BaseSubscribeArgs]:
         return Sleep(
             duetime=duetime,
         )
+
 
 @dataclass(frozen=True)
 class ScheduleRelative[S: BaseState, A: BaseSubscribeArgs, U: Scheduler](
@@ -213,7 +222,7 @@ class ScheduleRelative[S: BaseState, A: BaseSubscribeArgs, U: Scheduler](
         return self.scheduler
 
     @override
-    def _schedule(self, task: Task, scheduler: U) -> ContCert:
+    def _schedule(self, task: Task, scheduler: U) -> ContCert | ErrorTrace:
         return self.scheduler.schedule_relative(
             task=task,
             duetime=self.duetime,
@@ -248,7 +257,7 @@ class ScheduleAbsolute[S: BaseState, A: BaseSubscribeArgs, U: Scheduler](
         return self.scheduler
 
     @override
-    def _schedule(self, task: Task, scheduler: U) -> ContCert:
+    def _schedule(self, task: Task, scheduler: U) -> ContCert | ErrorTrace:
         return self.scheduler.schedule_absolute(
             task=task,
             duetime=self.duetime,
@@ -265,4 +274,3 @@ class init_schedule_absolute[S: BaseState, A: BaseSubscribeArgs]:
             scheduler=scheduler,
             duetime=duetime,
         )
-

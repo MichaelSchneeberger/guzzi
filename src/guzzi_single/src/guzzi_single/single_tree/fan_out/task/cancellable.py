@@ -3,7 +3,7 @@ from typing import override
 from guzzi_common.abc import ErrorTrace
 from guzzi_contcert import merge
 from guzzi_contcert.typing import ContCert
-from guzzi_single.cancellable import Cancellable
+from guzzi_reactive_primitives.cancellable import Cancellable
 from guzzi_single.single_tree.fan_out.task.shared_memory import TaskSharedMemory
 from guzzi_single.single_tree.fan_out.task.state_transitions import (
     cancel_outer_transition,

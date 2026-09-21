@@ -11,12 +11,14 @@ dependencies = [
     "guzzi-lambdatrace",
     "guzzi-contcert",
     "guzzi-scheduler",
+    "guzzi-reactive-primitives",
 ]
 
 [tool.uv.sources]
 guzzi-lambdatrace = { workspace = true }
 guzzi-contcert = { workspace = true }
 guzzi-scheduler = { workspace = true }
+guzzi-reactive-primitives = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.9.27,<0.10.0"]

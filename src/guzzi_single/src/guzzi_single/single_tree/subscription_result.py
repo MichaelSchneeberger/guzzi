@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from guzzi_contcert.typing import ContCert
-from guzzi_single.cancellable import Cancellable
+from guzzi_reactive_primitives.cancellable import Cancellable
 
 
 @dataclass

@@ -3,6 +3,7 @@ from typing import Never
 
 from guzzi_scheduler.typing import InstantScheduler, Scheduler, Trampoline
 
+from guzzi_single.single_tree.fan_in.zip import Zip
 from guzzi_single.single_tree.fan_out.mutex.mutex import Mutex
 from guzzi_single.single_tree.fan_out.mutex.single_acquire import AcquireSingleNode
 from guzzi_single.single_tree.fan_out.mutex.single_get_value import GetValueSingleNode
@@ -157,18 +158,14 @@ def schedule_absolute[S: BaseState, A: BaseSubscribeArgs, E](
     )
 
 
-# class zip[S: State, A: SubscribeArgs, U, E]:
-#     def __new__(
-#             cls,
-#             children: tuple[SingleNode[S, A, U, E], ...],
-#             # stacks: tuple[StackSummary, ...] | None = None,
-#     ) -> Single[S, A, list[U], E | Exception]:
-#         # if stacks is None:
-#         #     stacks = tuple()
-#
-#         return init_rx_single(
-#             child=Zip(
-#                 children=children,
-#                 # stack=stack,
-#             )
-#         )
+class zip[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeArgs]:
+    def __new__[U, E](
+            cls,
+            children: tuple[SingleNode[S, A, U, E], ...],
+    ) -> Single[S, A, list[U], E | Exception]:
+        return init_single(
+            child=Zip(
+                children=children,
+            )
+        )
+
