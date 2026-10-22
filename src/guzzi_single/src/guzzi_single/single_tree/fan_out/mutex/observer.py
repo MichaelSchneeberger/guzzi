@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import override
 
 from guzzi_common.abc import ErrorTrace
+from guzzi_reactive_primitives.typing import ItemScheduler
 from guzzi_contcert import init_async_index_translation
 from guzzi_contcert.typing import ContCert
 from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
@@ -26,8 +27,8 @@ class MutexObserver[U, E](Observer[U, E], Cancellable):
 
     def release(
         self,
-        item_scheduler: LoopLikeScheduler,
-        trampoline: Trampoline,
+        item_scheduler: ItemScheduler,
+        # trampoline: Trampoline,
         certificate: ContCert,
     ):
         def log_error(msg: str):
@@ -61,13 +62,13 @@ class MutexObserver[U, E](Observer[U, E], Cancellable):
             # subscribe to the next pending source
             case ActiveState():
                 upstream_cert = self.shared.subscriptions[state.current](
-                    item_scheduler, trampoline
+                    item_scheduler,
                 )
                 return upstream_cert
 
             # consume async index translation
             case IdleState():
-                match async_translation.consume():
+                match async_translation.consume(certs=[]):
                     case ContCert() as cert:
                         return cert
                     case ErrorTrace() as err:
@@ -77,7 +78,7 @@ class MutexObserver[U, E](Observer[U, E], Cancellable):
                 return log_error(msg)
 
     @override
-    def cancel(self, certificate: ContCert, item_scheduler: LoopLikeScheduler):
+    def cancel(self, certificate: ContCert, item_scheduler: ItemScheduler):
         # match self.shared.async_translation.decrease(certificate):
         #     case None:
         #         pass
@@ -85,7 +86,7 @@ class MutexObserver[U, E](Observer[U, E], Cancellable):
         #     case ErrorTrace() as err:
         #         self.shared.error_logger.error(err.format())
 
-        cert = self.release(item_scheduler, certificate, None)
+        cert = self.release(item_scheduler, certificate)
 
         match self.upstream:
             case Cancellable():
@@ -110,5 +111,5 @@ class MutexObserver[U, E](Observer[U, E], Cancellable):
         return self.release(
             notification.p_item_scheduler,
             certificate=downstream_cert,
-            trampoline=notification.p_trampoline,
+            # trampoline=notification.p_trampoline,
         )

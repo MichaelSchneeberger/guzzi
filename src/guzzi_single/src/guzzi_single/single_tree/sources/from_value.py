@@ -3,6 +3,7 @@ from typing import Never, override
 
 from guzzi_reactive_primitives.typing import ItemScheduler
 
+from guzzi_lambdatrace.typing import LambdaTraceError
 from guzzi_single.single_tree.notifications import init_on_success
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.base_state import BaseState
@@ -10,7 +11,8 @@ from guzzi_single.single_tree.node import SingleLeave
 from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 
 
-type E = Never
+# type E = Never
+type E = LambdaTraceError
 
 
 @dataclass(frozen=True)

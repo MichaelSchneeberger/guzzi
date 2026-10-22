@@ -1,3 +1,4 @@
+import ast
 from collections.abc import Iterable
 import inspect
 from pathlib import Path
@@ -16,7 +17,7 @@ class StackFrame:
 
     def format(self) -> str:
         return (
-            f'  File "{self.filename}", line {self.lineno}\n' #, in {self.name}\n'
+            f'  File "{self.filename}", line {self.lineno}\n'  # , in {self.name}\n'
             + f"    {self.line}"
         )
 
@@ -28,9 +29,9 @@ class StackTrace:
     def format(self, path: str | None):  # , func_name: str | None):
         def gen_stack_lines():
             for frame in self.frames[::-1]:
-                if (path is not None and frame.filename.startswith(path)) and False:
-                    # if func_name is not None and frame
+                if path is not None and frame.filename.startswith(path):
                     break
+
                 yield frame.format()
 
         lines = tuple(gen_stack_lines())
@@ -86,9 +87,39 @@ class LambdaFrame:
     stack: StackTrace
     package_root: str
     # func_name: str
+    # file_path: str
 
-    def format(self, path: str | None):
+    def format(self, path: str | None, next_frame: StackFrame | None):
+        if next_frame:
+            frame = self.stack.frames[-1]
+            if frame.filename == next_frame.filename:
+                this_func_name = find_function_at_line(frame.filename, frame.lineno)
+                next_func_name = find_function_at_line(
+                    next_frame.filename, next_frame.lineno
+                )
+                if this_func_name == next_func_name:
+                    return ""
+
         return self.stack.format(path)
+
+
+def find_function_at_line(file_path, target_line):
+    with open(file_path, "r", encoding="utf-8") as f:
+        tree = ast.parse(f.read(), filename=file_path)
+
+    containing_function = None
+
+    # Walk through the AST to find function definitions
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            # Check if the node has line number attributes
+            if hasattr(node, "lineno") and hasattr(node, "end_lineno"):
+                # Check if the target line falls within the function's range
+                if node.lineno <= target_line <= node.end_lineno:
+                    # Keep track, prioritizing inner-most functions (or update as needed)
+                    containing_function = node.name
+
+    return containing_function
 
 
 def capture_lambda_frame(
@@ -112,11 +143,14 @@ def capture_lambda_frame(
     stack = stack_trace_from_frames(
         stack_summary=traceback.extract_stack()[: -index - 1],
     )
-    # print(package_root)
+    # last_frame = stack.frames[-1]
+    # function_name = find_function_at_line(last_frame.filename, last_frame.lineno)
 
     return LambdaFrame(
         package_root=str(package_root),
         stack=stack,
+        # func_name=function_name,
+        # file_path=last_frame.filename,
     )
 
 
@@ -124,15 +158,21 @@ def capture_lambda_frame(
 class LambdaTrace:
     stacks: tuple[LambdaFrame, ...]
 
-    def format(self):
+    def format(self, next_frame: StackFrame):
         def gen_trace_stack_lines():
             package_root = None
-            for stack in self.stacks:
-                stack_format = stack.format(package_root)
+            _next_frame: StackFrame | None = None
+            for idx, lambda_frame in enumerate(self.stacks):
+                if idx == len(self.stacks) - 1:
+                    _next_frame = next_frame
+                else:
+                    _next_frame = self.stacks[idx + 1].stack.frames[-1]
+
+                stack_format = lambda_frame.format(package_root, _next_frame)
                 if stack_format:
                     yield stack_format
                     yield "  ~~~~~~"
-                package_root = stack.package_root
+                package_root = lambda_frame.package_root
 
         return "\n".join(gen_trace_stack_lines())
 
@@ -153,14 +193,14 @@ class LambdaTraceError:
         stack = stack_trace_from_frames(
             stack_summary=traceback.extract_tb(self.exception.__traceback__)
         )
+        exception_trace = stack.format(self.lambda_trace.stacks[-1].package_root)
+        lambda_trace = self.lambda_trace.format(stack.frames[-1])
 
         def gen_lambda_stack():
             yield "Lambda Traceback:\n"
-            yield self.lambda_trace.format()
-            yield "\n"
-            yield stack.format(self.lambda_trace.stacks[-1].package_root)
-            yield "\n"
-            yield str(self.exception)
+            yield f"{lambda_trace}\n" if lambda_trace else ""
+            yield f"{exception_trace}\n"
+            yield f"Exception: {self.exception}"
 
         return "".join(gen_lambda_stack())
 

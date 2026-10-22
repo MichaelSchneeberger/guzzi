@@ -6,7 +6,7 @@ from .single_tree.notifications import (
 from .single_tree.base_subscribe_args import BaseSubscribeArgs
 from .single_tree.base_state import BaseState
 from .single_tree.observer import Observer
-from .single.single import Single
+from .single.single import TypedSingle as Single
 
 __all__ = [
     "Notification",

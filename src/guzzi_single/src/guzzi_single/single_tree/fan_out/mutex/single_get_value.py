@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import override
 
+from guzzi_reactive_primitives.typing import ItemScheduler
+
 from guzzi_contcert.abc import ContCert
 from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
 from guzzi_single.single_tree.base_state import BaseState
@@ -26,8 +28,8 @@ class GetValueSingleNode[S: BaseState, A: MutexSubscribeArgs, VU](
         state: S,
         observer: Observer[None, None],
         args: A,
-        trampoline: Trampoline,
-        item_scheduler: LoopLikeScheduler,
+        # trampoline: Trampoline,
+        item_scheduler: ItemScheduler,
     ) -> ContCert:
 
         value = None
@@ -44,6 +46,6 @@ class GetValueSingleNode[S: BaseState, A: MutexSubscribeArgs, VU](
 
         return observer.notify(init_on_success(
             item=value,
-            trampoline=trampoline,
+            # trampoline=trampoline,
             item_scheduler=item_scheduler,
         ))

@@ -24,13 +24,17 @@ def init_task(
     virtual_count: int,
     async_index: int,
     cancellation: Cancellation | None,
+    stack: StackSummary | None = None,
 ):
+    if stack is None:
+        stack = capture_stack_summary()
+
     return Task(
         callable=callable,
         virtual_count=virtual_count,
         async_index=async_index,
         cancellation=cancellation,
-        stack=capture_stack_summary(),
+        stack=stack,
     )
 
 

@@ -80,7 +80,7 @@ class ContCertErrorTrace(ErrorTrace):
         return "\n".join(gen_lambda_stack())
 
 
-def capture_contcert_error_trace(
+def capture_task_error_trace(
     msg: str,
     # stack_error: StackSummary,
     stack_cert: StackSummary,

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from logging import Logger
 
+from guzzi_common import capture_stack_summary
 from guzzi_common.typing import ErrorTrace
 from guzzi_contcert.typing import ContCert, ContCertLogger
 from guzzi_scheduler import init_trampoline
@@ -37,6 +38,7 @@ def schedule_item(
                 virtual_count=virtual_count,
                 async_index=async_index,
                 cancellation=cancellation,
+                stack=stack,
             ),
         ):
             case ContCert() as cert:
@@ -51,12 +53,15 @@ def schedule_item(
 
         return cert
 
+    stack = capture_stack_summary()
+
     match scheduler.schedule(
         task=init_task(
             callable=subscription_callable,
             virtual_count=virtual_count,
             async_index=async_index,
             cancellation=cancellation,
+            stack=stack,
         ),
     ):
         case ContCert() as cert:

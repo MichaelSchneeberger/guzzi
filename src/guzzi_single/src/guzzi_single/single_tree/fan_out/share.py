@@ -10,9 +10,8 @@ from guzzi_reactive_primitives.abc import FanOutNode, FanOutState
 from guzzi_reactive_primitives.impl import FanOutStateImpl
 from guzzi_reactive_primitives.typing import Cancellable, ItemScheduler
 
-from guzzi_contcert import init_composite_contcert, merge, take
+from guzzi_contcert import init_composite_contcert, take
 from guzzi_contcert.typing import ContCert, ContCertLogger
-from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.node import SingleChildSingleNode, SingleNode
 from guzzi_single.single_tree.notifications import (
@@ -341,7 +340,7 @@ class ShareSingleStateImpl(FanOutStateImpl, ShareSingleState):
 @dataclass(frozen=True)
 class ShareSingleNode[S: ShareSingleState, A: BaseSubscribeArgs, U, E](
     SingleChildSingleNode[S, A, U, U, E, E | Exception],
-    FanOutNode[S],
+    FanOutNode[S, A],
 ):
     child: SingleNode[S, A, U, E]
 

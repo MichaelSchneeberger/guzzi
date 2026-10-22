@@ -6,28 +6,28 @@ from typing import override
 
 from guzzi_contcert import init_async_index_translation
 from guzzi_contcert.errors import ErrorTrace
+from guzzi_reactive_primitives.abc import OneToOneNode
 from guzzi_single.single_tree.base_state import BaseState
-from guzzi_single.single_tree.base_subscribe_args import (
-    BaseSubscribeArgs,
-    init_subscribe_args,
-)
 from guzzi_single.single_tree.fan_out.task.cancellable import ConnectableCancellable
 from guzzi_single.single_tree.fan_out.task.observer import TaskObserver
 from guzzi_single.single_tree.fan_out.task.shared_memory import TaskSharedMemory
-from guzzi_single.single_tree.fan_out.task.state_transitions import init_state
+from guzzi_single.single_tree.fan_out.task.states import init_state
 from guzzi_single.single_tree.fan_out.task.subject import TaskSubject
-from guzzi_single.single_tree.fan_out.task.subscribe_args import TaskSubscribeArgs
+from guzzi_single.single_tree.fan_out.task.subscribe_args import TaskCompositeSubscribeArgs
 from guzzi_single.single_tree.node import SingleChildSingleNode, SingleNode
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.subscription_result import SubscriptionResult
 
 
+
+
 @dataclass(frozen=True)
-class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E, TU, TE](
-    SingleChildSingleNode[S, A, U, U, E, E]
+class TaskConnectSingleNode[S: BaseState, A: TaskCompositeSubscribeArgs, U, E, TU, TE](
+    SingleChildSingleNode[S, A, U, U, E, E],
+    OneToOneNode[S, A],
 ):
-    task: TaskSubject[S, A, TU, TE]
-    source: SingleNode[S, BaseSubscribeArgs, TU, TE]
+    subject: TaskSubject[S, A, TU, TE]
+    source: SingleNode[S, A, TU, TE]
     child: SingleNode[S, A, U, E]
 
     @override
@@ -38,29 +38,11 @@ class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E, TU, TE](
         args: A,
     ) -> tuple[S, SubscriptionResult]:
 
-        if self.task in args.p_task_observers:
-            # todo: log error, only subscribe to child
-            raise Exception("Task is already used")
-
-        source_async_index = args.p_async_index + 1
-
-        # n_args = init_subscribe_args(
-        #     virtual_count=1,
-        #     async_index=source_async_index,
-        #     scheduler=args.p_scheduler,
-        #     lambda_stack=args.p_lambda_stack,
-        # )
-        n_args = args.update_basics(
-
-            virtual_count=1,
-            async_index=source_async_index,
-        )
-
         shared = TaskSharedMemory[U, E](
-            contcert_logger=state.p_error_logger,
+            contcert_logger=state.p_contcert_logger,
             async_translation=init_async_index_translation(
                 virtual_count=1,
-                async_index=source_async_index,
+                async_index=self.subject.async_index,
             ),
             state_lock=Lock(),
             state=init_state(),
@@ -78,7 +60,10 @@ class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E, TU, TE](
         n_state, result_source = self.source.subscribe(
             state=state,
             observer=task_observer,
-            args=n_args,
+            args=args.update_basics(
+                virtual_count=1,
+                async_index=self.subject.async_index,
+            ),
         )
 
         shared.upstream_cancellable = result_source.cancellable
@@ -87,7 +72,7 @@ class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E, TU, TE](
             cert=result_source.certificate,
         ):
             case ErrorTrace():
-                state.p_error_logger.underlying.error(exc.format())
+                state.p_error_logger.error(exc.format())
             case _:
                 pass
 
@@ -95,18 +80,16 @@ class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E, TU, TE](
             state=state,
             observer=observer,
             args=args.update_task_observers(
-                task_observers=args.p_task_observers | {self.task: task_observer},
+                task_observers=args.p_task_observers | {self.subject.id: task_observer},
             ),
-        )
-
-        child_cancellable = ConnectableCancellable(
-            shared=shared,
-            upstream_cancellable=result_child.cancellable,
         )
 
         return n_state, SubscriptionResult(
             certificate=result_child.certificate,
-            cancellable=child_cancellable,
+            cancellable=ConnectableCancellable(
+                shared=shared,
+                upstream_cancellable=result_child.cancellable,
+            ),
         )
 
     @property
@@ -115,13 +98,13 @@ class ConnectSingleNode[S: BaseState, A: TaskSubscribeArgs, U, E, TU, TE](
         return self.child
 
 
-def init_connectable_node[S: BaseState, A: TaskSubscribeArgs, U, E, TU, TE](
+def init_connectable_node[S: BaseState, A: TaskCompositeSubscribeArgs, U, E, TU, TE](
     child: SingleNode[S, A, U, E],
-    source: SingleNode[S, BaseSubscribeArgs, TU, TE],
-    task: TaskSubject[S, A, TU, TE],
+    source: SingleNode[S, A, TU, TE],
+    subject: TaskSubject[S, A, TU, TE],
 ):
-    return ConnectSingleNode(
+    return TaskConnectSingleNode(
         child=child,
         source=source,
-        task=task,
+        subject=subject,
     )

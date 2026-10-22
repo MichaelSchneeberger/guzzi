@@ -4,7 +4,15 @@ from dataclasses import dataclass, replace
 from typing import Self, override
 
 
-class DiscoverAndAssignNode[S](ABC):
+class DiscoverAndAssignValue(ABC):
+    @abstractmethod
+    def merge(
+        self,
+        other: Self,
+    ) -> Self: ...
+
+
+class DiscoverAndAssignNode[S, A: DiscoverAndAssignValue](ABC):
     @abstractmethod
     def discover(self, state: S) -> S: ...
 
@@ -12,8 +20,7 @@ class DiscoverAndAssignNode[S](ABC):
     def assign(
         self,
         state: S,
-        virtual_count: int,
-        async_index: int,
+        value: A,
     ) -> S: ...
 
 
@@ -28,7 +35,7 @@ class FanOutState(ABC):
     @abstractmethod
     def p_fanout_assign(
         self,
-    ) -> dict[Hashable, tuple[int, int]]: ...
+    ) -> dict[Hashable, DiscoverAndAssignValue]: ...
 
     @abstractmethod
     def update_fanout_discover(
@@ -39,14 +46,14 @@ class FanOutState(ABC):
     @abstractmethod
     def update_fanout_assign(
         self,
-        value: dict[Hashable, tuple[int, int]],
+        value: dict[Hashable, DiscoverAndAssignValue],
     ) -> Self: ...
 
 
 @dataclass(frozen=True)
 class FanOutStateImpl(FanOutState):
     discover: dict[Hashable, int]
-    assign: dict[Hashable, tuple[int, int]]
+    assign: dict[Hashable, DiscoverAndAssignValue]
 
     @property
     @override
@@ -59,7 +66,7 @@ class FanOutStateImpl(FanOutState):
     @override
     def p_fanout_assign(
         self,
-    ) -> dict[Hashable, tuple[int, int]]:
+    ) -> dict[Hashable, DiscoverAndAssignValue]:
         return self.assign
 
     @override
@@ -72,12 +79,26 @@ class FanOutStateImpl(FanOutState):
     @override
     def update_fanout_assign(
         self,
-        value: dict[Hashable, tuple[int, int]],
+        value: dict[Hashable, DiscoverAndAssignValue],
     ) -> Self:
         return replace(self, assign=value)
 
 
-class DefaultNode[S](DiscoverAndAssignNode[S], ABC):
+class LeaveNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
+    @override
+    def discover(self, state: S) -> S:
+        return state
+
+    @override
+    def assign(
+        self,
+        state: S,
+        value: DiscoverAndAssignValue,
+    ) -> S:
+        return state
+
+
+class OneToOneNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
     @property
     @abstractmethod
     def p_child(self) -> DiscoverAndAssignNode[S]: ...
@@ -90,13 +111,43 @@ class DefaultNode[S](DiscoverAndAssignNode[S], ABC):
     def assign(
         self,
         state: S,
-        virtual_count: int,
-        async_index: int,
+        value: DiscoverAndAssignValue,
     ) -> S:
-        return self.p_child.assign(state, virtual_count, async_index)
+        return self.p_child.assign(state, value=value)
 
 
-class FanOutNode[S: FanOutState](DiscoverAndAssignNode[S], ABC):
+class FanInNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
+    """
+    Represents a state monad node with two children.
+    """
+
+    @property
+    @abstractmethod
+    def p_children(self) -> tuple[DiscoverAndAssignNode[S], ...]: ...
+
+    @override
+    def discover(
+        self,
+        state: S,
+    ) -> S:
+        for child in self.p_children:
+            state = child.discover(state)
+        return state
+
+    @override
+    def assign(
+        self,
+        state: S,
+        value: DiscoverAndAssignValue,
+    ) -> S:
+        for child in self.p_children:
+            state = child.assign(state, value=value)
+        return state
+
+
+class FanOutNode[S: FanOutState, A: DiscoverAndAssignValue](
+    DiscoverAndAssignNode[S, A], ABC
+):
     @property
     @abstractmethod
     def p_child(self) -> DiscoverAndAssignNode[S]: ...
@@ -118,7 +169,6 @@ class FanOutNode[S: FanOutState](DiscoverAndAssignNode[S], ABC):
             state = state.update_fanout_discover(
                 value=n_count_map,
             )
-        # print(state)
 
         return state
 
@@ -126,8 +176,7 @@ class FanOutNode[S: FanOutState](DiscoverAndAssignNode[S], ABC):
     def assign(
         self,
         state: S,
-        virtual_count: int,
-        async_index: int,
+        value: DiscoverAndAssignValue,
     ) -> S:
 
         n_count_map = dict(state.p_fanout_discover)
@@ -136,22 +185,19 @@ class FanOutNode[S: FanOutState](DiscoverAndAssignNode[S], ABC):
         n_count_map[self] -= 1
 
         if self not in n_assign_map:
-            n_virtual_count, n_async_index = (virtual_count, async_index)
+            n_value = value
 
         else:
-            p_virtual_count, p_async_index = n_assign_map[self]
-            n_virtual_count = p_virtual_count + virtual_count
-            n_async_index = min(p_async_index, async_index)
+            n_value = n_assign_map[self].merge(value)
 
-        n_assign_map[self] = (n_virtual_count, n_async_index)
+        n_assign_map[self] = n_value
 
         state = state.update_fanout_assign(
             value=n_assign_map,
         )
 
         if n_count_map[self] == 0:
-            return self.p_child.assign(state, n_virtual_count, n_async_index)
+            return self.p_child.assign(state, value=n_value)
 
         else:
             return state
-

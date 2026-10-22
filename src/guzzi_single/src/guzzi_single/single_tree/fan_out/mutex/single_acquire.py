@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import override
 
+from guzzi_reactive_primitives.typing import ItemScheduler
+
 from guzzi_contcert.abc import ContCert
 from guzzi_contcert.errors import ErrorTrace
 from guzzi_scheduler import init_task
@@ -52,11 +54,11 @@ class AcquireSingleNode[S: BaseState, A: MutexSubscribeArgs, U, E](
             shared=shared,
         )
 
-        def subscribe(item_scheduler: LoopLikeScheduler, trampoline: Trampoline):
+        def subscribe(item_scheduler: ItemScheduler): #, LoopLikeScheduler, trampoline: Trampoline):
             _, result = self.child.subscribe(
                 state=state.derive_state(
                     item_scheduler=item_scheduler,
-                    trampoline=trampoline,
+                    # trampoline=trampoline,
                 ),
                 observer=mutex_observer,
                 args=args.update_basics(
@@ -70,7 +72,7 @@ class AcquireSingleNode[S: BaseState, A: MutexSubscribeArgs, U, E](
         shared.subscriptions[id] = subscribe
 
         task = init_task(
-            callable=lambda: subscribe(state.p_item_scheduler, state.p_trampoline),
+            callable=lambda: subscribe(state.p_item_scheduler), #, state.p_trampoline),
             virtual_count=1,
             async_index=shared.async_index,
             cancellation=None,
@@ -83,7 +85,7 @@ class AcquireSingleNode[S: BaseState, A: MutexSubscribeArgs, U, E](
             match mutex_state:
                 case ActiveState():
                     if mutex_state.current == id:
-                        cert = state.p_trampoline.schedule(task)
+                        cert = state.p_item_scheduler.trampoline.schedule(task)
                         match cert:
                             case ErrorTrace() as err:
                                 cert = state.p_contcert_logger.error(

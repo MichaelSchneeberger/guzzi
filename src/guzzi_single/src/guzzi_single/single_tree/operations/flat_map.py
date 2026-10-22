@@ -56,8 +56,7 @@ class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer
 
                     state = inner.assign(
                         state=state,
-                        virtual_count=self.args.p_virtual_count,
-                        async_index=self.args.p_async_index,
+                        value=self.args,
                     )
 
                     state, result = inner.subscribe(
@@ -66,7 +65,7 @@ class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer
                         args=self.args,
                     )
 
-                    # todo: what about result.cancellable
+                    # TODO: what about result.cancellable
 
                     return result.certificate
 
@@ -82,7 +81,6 @@ class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer
                     return self.observer.notify(n_notification)
 
             case OnError():
-                # n_notification: Notification[V, Err[E1]] = notification
                 return self.observer.notify(notification)
 
 

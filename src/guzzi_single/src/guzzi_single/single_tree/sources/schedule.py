@@ -89,15 +89,15 @@ class ScheduleBase[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
                     case _:
                         n_scheduler = gs.init_trampoline(error_logger=state.p_error_logger)
 
-                        return schedule_item(
-                            scheduler=n_scheduler,
-                            contcert_logger=state.p_contcert_logger,
-                            error_logger=state.p_error_logger,
-                            callable=schedule_on_success,
-                            virtual_count=args.p_virtual_count,
-                            async_index=args.p_async_index,
-                            cancellation=cancellation,
-                        )
+                return schedule_item(
+                    scheduler=n_scheduler,
+                    contcert_logger=state.p_contcert_logger,
+                    error_logger=state.p_error_logger,
+                    callable=schedule_on_success,
+                    virtual_count=args.p_virtual_count,
+                    async_index=args.p_async_index,
+                    cancellation=cancellation,
+                )
 
             # execute OnNext on dedicated scheduler
             match self._schedule(

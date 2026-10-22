@@ -1,9 +1,7 @@
 from dataclasses import dataclass
 from logging import Logger
 
-from guzzi_common.error_trace import capture_error_trace
-
-from guzzi_contcert import init_atomic_contcert
+from guzzi_contcert.atomic_contcert import init_atomic_contcert
 from guzzi_contcert.contcert import ContCert
 
 

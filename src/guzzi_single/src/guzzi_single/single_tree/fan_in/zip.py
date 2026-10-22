@@ -4,7 +4,6 @@ from threading import Lock
 from typing import override
 
 from guzzi_common.error_trace import capture_error_trace
-from guzzi_reactive_primitives.abc import DefaultNode
 from guzzi_reactive_primitives.typing import Cancellable, ItemScheduler
 
 from guzzi_contcert.typing import ContCert, ContCertLogger

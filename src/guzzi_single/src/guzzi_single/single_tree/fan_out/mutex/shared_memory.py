@@ -3,8 +3,9 @@ from dataclasses import dataclass
 from logging import Logger
 from threading import Lock
 from typing import Callable
+
+from guzzi_reactive_primitives.typing import ItemScheduler
 from guzzi_contcert.typing import AsyncIndexTranslation, ContCert, ContCertLogger
-from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
 from guzzi_single.single_tree.fan_out.mutex.states import MutexState
 
 
@@ -18,6 +19,6 @@ class MutexSharedMemory[U]:
     counter: int
     state_lock: Lock
     state: MutexState
-    subscriptions: dict[int, Callable[[LoopLikeScheduler, Trampoline], ContCert]]
+    subscriptions: dict[int, Callable[[ItemScheduler], ContCert]]
     cancellation_cert: dict[int, ContCert]
     value : U

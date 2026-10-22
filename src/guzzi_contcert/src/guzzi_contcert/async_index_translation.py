@@ -260,10 +260,10 @@ class AsyncIndexTranslation:
 
     def consume(
         self,
-        cert: ContCert | Iterable[ContCert] | None = None,
+        certs: list[ContCert],
     ) -> ContCert | ErrorTrace:
-        if cert is not None:
-            match decrease_result := self.decrease(cert=cert):
+        if certs:
+            match decrease_result := self.decrease(cert=certs):
                 case ErrorTrace():
                     return decrease_result
                 case _:

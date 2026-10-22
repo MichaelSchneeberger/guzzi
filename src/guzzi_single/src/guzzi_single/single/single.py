@@ -3,32 +3,33 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from dataclasses import dataclass, replace
+from sre_parse import State
 from typing import Callable, Self, override
 
-from guzzi_reactive_primitives.abc import DefaultNode
+from guzzi_reactive_primitives.abc import OneToOneNode
 
 from guzzi_contcert.typing import ContCert
 
-from guzzi_single.single_tree.fan_out.mutex.mutex import Mutex
-from guzzi_single.single_tree.fan_out.mutex.single_acquire import AcquireSingleNode
-from guzzi_single.single_tree.fan_out.mutex.single_mutex import MutexSingleNode
 from guzzi_single.single_tree.fan_out.share import ShareSingleNode
-from guzzi_single.single_tree.fan_out.task.single import init_connectable_node
-from guzzi_single.single_tree.fan_out.task.subject import TaskSubject
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.operations.flat_map import init_flat_map
 from guzzi_single.single_tree.node import SingleNode, SingleChildSingleNode
 from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
+from guzzi_single.single_tree.operations.map import init_map
+from guzzi_single.single_tree.subscribe_args import SubscribeArgs
 
 
 # E = TypeVar("E", covariant=True)
 # E1 = TypeVar("E1", contravariant=True)
 
+type TypedSingle[U, E] = Single[State, SubscribeArgs, U, E]  # pyright: ignore[reportInvalidTypeArguments]
+
+
 @dataclass(frozen=True)
 class Single[S: BaseState, A: BaseSubscribeArgs, U, E](
         SingleChildSingleNode[S, A, U, U, E, E],
-        DefaultNode[S],
+        OneToOneNode[S, A],
 ):
     child: SingleNode[S, A, U, E]
 
@@ -55,10 +56,24 @@ class Single[S: BaseState, A: BaseSubscribeArgs, U, E](
 
     """ Operations """
 
+    def map[V, E1](
+        self,
+        func: Callable[[U], V],
+    ) -> Single[S, A, V, E1]:
+        child = init_map(
+            child=self.child, 
+            func=func, 
+            index=1,
+        )
+
+        return self.copy(
+            child=child,
+        )
+
     def flat_map[V, E1](
         self,
         func: Callable[[U], Single[S, A, V, E1]],
-    ):
+    ) -> Single[S, A, V, E1]:
         child = init_flat_map(
             child=self.child, 
             func=func, 
@@ -89,85 +104,125 @@ class Single[S: BaseState, A: BaseSubscribeArgs, U, E](
 
 
 
-@dataclass(frozen=True)
-class TaskSingle[S: BaseState, A: BaseSubscribeArgs, U, E, TU, TE](Single[S, A, U, E]):
-    source: SingleNode[S, A, TU, TE]
-    task: TaskSubject[S, A, TU, TE]
-
-    @override
-    def flat_map[V, E1](
-        self,
-        func: Callable[[U], Single[S, A, V, E1]],
-    ):
-        child = init_flat_map(
-            child=self.child, 
-            func=func, 
-            index=1,
-        )
-
-        child = init_connectable_node(
-            child=child,
-            source=self.source,
-            task=self.task,
-        )
-
-        return self.copy(
-            child=child,
-        )
-
-
-@dataclass(frozen=True)
-class MutexSingle[S: BaseState, A: BaseSubscribeArgs, U, E, VU](Single[S, A, U, E]):
-    mutex: Mutex
-    initial: VU
-    async_index: int
-
-    @override
-    def flat_map[V, E1](
-        self,
-        func: Callable[[U], Single[S, A, V, E1]],
-    ):
-        child = init_flat_map(
-            child=self.child, 
-            func=func, 
-            index=1,
-        )
-
-        child = MutexSingleNode(
-            child=child,
-            mutex=self.mutex,
-            initial=self.initial,
-            async_index=self.async_index,
-        )
-
-        return self.copy(
-            child=child,
-        )
+# @dataclass(frozen=True)
+# class TaskSingle[S: BaseState, A: TaskCompositeSubscribeArgs, U, E, TU, TE](Single[S, A, U, E]):
+#     async_index: int
+#     source: SingleNode[S, A, TU, TE]
+#     shared: ArgCounterSharedMemory
+#
+#     @override
+#     def flat_map[V, E1](
+#         self,
+#         func: Callable[[U], Single[S, A, V, E1]],
+#     ):
+#         def flat_map_func(item: U):
+#             match self.shared.counter_value:
+#                 case None:
+#                     return init_from_error[S, A](None)
+#
+#                 case int():
+#                     task = TaskSubject[S, A, TU, TE](id=self.shared.counter_value, async_index=self.async_index)
+#
+#                     child = init_flat_map(
+#                         child=init_from_value(item),
+#                         func=func,
+#                     )
+#
+#                     return init_connectable_node(
+#                         child=child,
+#                         source=self.source,
+#                         task=task,
+#                     )
+#
+#         child = init_flat_map(
+#             child=self.child,
+#             func=flat_map_func,
+#         )
+#
+#         # child = GetArgCountSingleNode(shared=self.shared)
+#
+#         return self.copy(
+#             child=child,
+#         )
 
 
-@dataclass(frozen=True)
-class AcquireMutexSingle[S: BaseState, A: BaseSubscribeArgs, U, E, VU](Single[S, A, U, E]):
-    mutex: Mutex
 
-    @override
-    def flat_map[V, E1](
-        self,
-        func: Callable[[U], Single[S, A, V, E1]],
-    ):
-        child = init_flat_map(
-            child=self.child, 
-            func=func, 
-            index=1,
-        )
-
-        child = AcquireSingleNode(
-            child=child,
-            mutex=self.mutex,
-        )
-
-        return self.copy(
-            child=child,
-        )
+# @dataclass(frozen=True)
+# class ArgCounterSingle[S: BaseState, A: BaseSubscribeArgs, U, E, VU](Single[S, A, U, E]):
+#     shared: ArgCounterSharedMemory
+#
+#     @override
+#     def flat_map[V, E1](
+#         self,
+#         func: Callable[[U], Single[S, A, V, E1]],
+#     ):
+#         child = init_flat_map(
+#             child=self.child, 
+#             func=func, 
+#             index=1,
+#         )
+#
+#         child = GetArgCountSingleNode(
+#             shared=self.shared
+#         )
+#
+#         return self.copy(
+#             child=child,
+#         )
+#
+#
+# @dataclass(frozen=True)
+# class MutexSingle[S: BaseState, A: BaseSubscribeArgs, U, E, VU](Single[S, A, U, E]):
+#     mutex: Mutex
+#     initial: VU
+#     async_index: int
+#
+#     @override
+#     def flat_map[V, E1](
+#         self,
+#         func: Callable[[U], Single[S, A, V, E1]],
+#     ):
+#         child = init_flat_map(
+#             child=self.child, 
+#             func=func, 
+#             index=1,
+#         )
+#
+#         child = MutexSingleNode(
+#             child=child,
+#             mutex=self.mutex,
+#             initial=self.initial,
+#             async_index=self.async_index,
+#         )
+#
+#         return self.copy(
+#             child=child,
+#         )
+#
+#
+# @dataclass(frozen=True)
+# class AcquireMutexSingle[S: BaseState, A: BaseSubscribeArgs, U, E, VU](Single[S, A, U, E]):
+#     mutex: Mutex
+#
+#     @override
+#     def flat_map[V, E1](
+#         self,
+#         func: Callable[[U], Single[S, A, V, E1]],
+#     ):
+#         child = init_flat_map(
+#             child=self.child, 
+#             func=func, 
+#             index=1,
+#         )
+#
+#         child = AcquireSingleNode(
+#             child=child,
+#             mutex=self.mutex,
+#         )
+#
+#         return self.copy(
+#             child=child,
+#         )
 
 
 def init_single[S: BaseState, A: BaseSubscribeArgs, U, E](

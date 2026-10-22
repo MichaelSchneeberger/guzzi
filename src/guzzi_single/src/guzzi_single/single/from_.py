@@ -4,11 +4,6 @@ from typing import Never
 from guzzi_scheduler.typing import InstantScheduler, Scheduler, Trampoline
 
 from guzzi_single.single_tree.fan_in.zip import Zip
-from guzzi_single.single_tree.fan_out.mutex.mutex import Mutex
-from guzzi_single.single_tree.fan_out.mutex.single_acquire import AcquireSingleNode
-from guzzi_single.single_tree.fan_out.mutex.single_get_value import GetValueSingleNode
-from guzzi_single.single_tree.fan_out.mutex.single_set_value import SetValueSingleNode
-from guzzi_single.single_tree.fan_out.task.subject import TaskSubject
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.sources.get_default_scheduler import (
     init_get_default_scheduler,
@@ -24,58 +19,9 @@ from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.sources.from_value import init_from_value
 from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single.single import (
-    AcquireMutexSingle,
-    MutexSingle,
     Single,
-    TaskSingle,
     init_single,
 )
-
-
-class create_task[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeArgs]:
-    def __new__[U, E](
-        cls,
-        id: int,
-        source: SingleNode[S, A, U, E],
-    ) -> Single[S, A, U, Never]:
-
-        task = TaskSubject(id=id, async_index=1)
-        return TaskSingle(
-            child=init_from_value(Single(child=task)), source=source, task=task
-        )
-
-
-class create_mutex[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeArgs]:
-    def __new__[VU](
-        cls,
-        initial: VU,
-        async_index: int,
-    ) -> Single[S, A, Mutex, Never]:
-        mutex = Mutex(id=1)
-        return MutexSingle(child=init_from_value(mutex), mutex=mutex, initial=initial, async_index=async_index)
-
-
-class acquire[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeArgs]:
-    def __new__[U](
-        cls,
-        mutex: Mutex,
-    ) -> Single[S, A, U, Never]:
-        return AcquireMutexSingle(
-            child=GetValueSingleNode(mutex=mutex),
-            mutex=mutex,
-        )
-
-
-class set_value[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeArgs]:
-    def __new__[VU](
-        cls,
-        mutex: Mutex,
-        value: VU,
-    ) -> Single[S, A, None, Never]:
-        return init_single(SetValueSingleNode(
-            mutex=mutex,
-            value=value,
-        ))
 
 
 class from_value[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeArgs]:
@@ -160,12 +106,11 @@ def schedule_absolute[S: BaseState, A: BaseSubscribeArgs, E](
 
 class zip[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeArgs]:
     def __new__[U, E](
-            cls,
-            children: tuple[SingleNode[S, A, U, E], ...],
+        cls,
+        children: tuple[SingleNode[S, A, U, E], ...],
     ) -> Single[S, A, list[U], E | Exception]:
         return init_single(
             child=Zip(
                 children=children,
             )
         )
-

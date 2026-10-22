@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
 from typing import Any, Self, override
 
+from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.fan_out.task.observer import TaskObserver
 
 class TaskSubscribeArgs(ABC):
@@ -23,7 +24,7 @@ class TaskSubscribeArgs(ABC):
 
 @dataclass(frozen=True)
 class TaskSubscribeArgsImpl(TaskSubscribeArgs):
-    task_observers: dict[int, TaskObserver[Any, Any]]
+    task_observers: dict[int, TaskObserver[Any, Any]]  # pyright: ignore[reportExplicitAny]
 
     @property
     @override
@@ -40,3 +41,7 @@ class TaskSubscribeArgsImpl(TaskSubscribeArgs):
         ],
     ) -> Self:
         return replace(self, task_observers=task_observers)
+
+
+class TaskCompositeSubscribeArgs(BaseSubscribeArgs, TaskSubscribeArgs, ABC):
+    pass

@@ -10,7 +10,6 @@ from guzzi_scheduler.typing import Scheduler
 
 
 class BaseState(ABC):
-
     @property
     @abstractmethod
     def p_item_scheduler(self) -> ItemScheduler: ...

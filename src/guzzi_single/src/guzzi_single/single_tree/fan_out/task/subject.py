@@ -10,8 +10,9 @@ from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.fan_out.task.cancellable import (
     TaskSubscriptionCancellable,
 )
+from guzzi_single.single_tree.fan_out.task.error import CancelledError
 from guzzi_single.single_tree.fan_out.task.observer import TaskObserver
-from guzzi_single.single_tree.fan_out.task.state_transitions import (
+from guzzi_single.single_tree.fan_out.task.states import (
     subscribe_transition,
 )
 from guzzi_single.single_tree.fan_out.task.states import (
@@ -21,7 +22,9 @@ from guzzi_single.single_tree.fan_out.task.states import (
     OnSuccessState,
     UnexpectedState,
 )
-from guzzi_single.single_tree.fan_out.task.subscribe_args import TaskSubscribeArgs
+from guzzi_single.single_tree.fan_out.task.subscribe_args import (
+    TaskCompositeSubscribeArgs,
+)
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.notifications import init_on_error, init_on_success
 from guzzi_single.single_tree.observer import Observer
@@ -29,7 +32,9 @@ from guzzi_single.single_tree.subscription_result import SubscriptionResult
 
 
 @dataclass(frozen=True)
-class TaskSubject[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, E]):
+class TaskSubject[S: BaseState, A: TaskCompositeSubscribeArgs, U, E](
+    SingleNode[S, A, U, E]
+):
     async_index: int
     id: int
 
@@ -41,10 +46,9 @@ class TaskSubject[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, 
     def assign(
         self,
         state: S,
-        virtual_count: int,
-        async_index: int,
+        value: A,
     ) -> S:
-        assert async_index <= self.async_index
+        assert value.p_async_index <= self.async_index
         return state
 
     @override
@@ -54,14 +58,17 @@ class TaskSubject[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, 
         observer: Observer[U, E],
         args: A,
     ) -> tuple[S, SubscriptionResult]:
-        if self not in args.p_task_observers:
-            raise Exception(
+        # print(args.p_task_observers)
+        if self.id not in args.p_task_observers:
+            raise Exception(  # todo: fix this
                 "A task must be connected to its source before it can be subscribed."
             )
 
-        task_observer: TaskObserver[U, E] = args.p_task_observers[self]
+        task_observer: TaskObserver[U, E] = args.p_task_observers[self.id]
         shared = task_observer.shared
+
         shared.downstream[self.id] = observer
+
         trampoline = init_trampoline(error_logger=state.p_error_logger)
 
         def schedule_subscription():
@@ -81,7 +88,7 @@ class TaskSubject[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, 
                             case ContCert() as cert:
                                 return cert
                             case ErrorTrace() as exc:
-                                return state.p_error_logger.error(
+                                return state.p_contcert_logger.error(
                                     msg=exc.format(),
                                     virtual_count=args.p_virtual_count,
                                     async_index=args.p_async_index,
@@ -92,7 +99,6 @@ class TaskSubject[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, 
                         return observer.notify(
                             init_on_success(  # pyright: ignore[reportArgumentType]
                                 item=shared.value,
-                                trampoline=trampoline,
                                 item_scheduler=state.p_item_scheduler,
                             )
                         )
@@ -102,7 +108,6 @@ class TaskSubject[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, 
                         return observer.notify(
                             init_on_error(  # pyright: ignore[reportArgumentType]
                                 exception=shared.exception,
-                                trampoline=trampoline,
                                 item_scheduler=state.p_item_scheduler,
                             )
                         )
@@ -110,44 +115,58 @@ class TaskSubject[S: BaseState, A: TaskSubscribeArgs, U, E](SingleNode[S, A, U, 
                     case CancelledState():
                         return observer.notify(
                             init_on_success(  # pyright: ignore[reportArgumentType]
-                                item=CancelledError(),
-                                trampoline=trampoline,
+                                item=RuntimeError("Task has already been cancelled."),
                                 item_scheduler=state.p_item_scheduler,
                             )
                         )
 
                     case UnexpectedState(msg=msg):
-                        return state.p_error_logger.error(
+                        return state.p_contcert_logger.error(
                             msg=msg,
                             virtual_count=args.p_virtual_count,
                             async_index=args.p_async_index,
                         )
 
-            cert = trampoline.run(
+            match trampoline.run(
                 init_task(
                     callable=apply_subscribe_transition,
                     virtual_count=args.p_virtual_count,
                     async_index=args.p_async_index,
                     cancellation=None,
                 )
-            )
-            return cert
+            ):
+                case ContCert() as cert:
+                    return cert
 
-        cert = state.p_item_scheduler.schedule(
+                case ErrorTrace() as error:
+                    return state.p_contcert_logger.error(
+                        msg=error.format(),
+                        virtual_count=args.p_virtual_count,
+                        async_index=args.p_async_index,
+                    )
+
+        match state.p_item_scheduler.scheduler.schedule(
             init_task(
                 callable=schedule_subscription,
                 virtual_count=args.p_virtual_count,
                 async_index=args.p_async_index,
                 cancellation=None,
             )
-        )
+        ):
+            case ContCert() as cert:
+                pass
 
-        cancellable = TaskSubscriptionCancellable(
-            id=self.id,
-            shared=shared,
-        )
+            case ErrorTrace() as error:
+                cert = state.p_contcert_logger.error(
+                    msg=error.format(),
+                    virtual_count=args.p_virtual_count,
+                    async_index=args.p_async_index,
+                )
 
         return state, SubscriptionResult(
             certificate=cert,
-            cancellable=cancellable,
+            cancellable=TaskSubscriptionCancellable(
+                id=self.id,
+                shared=shared,
+            ),
         )

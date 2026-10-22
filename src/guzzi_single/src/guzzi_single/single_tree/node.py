@@ -2,7 +2,13 @@ from abc import ABC, abstractmethod
 from typing import TypeVar, override
 
 from guzzi_common.typing import ErrorTrace
-from guzzi_reactive_primitives.abc import DiscoverAndAssignNode
+from guzzi_reactive_primitives.abc import (
+    DiscoverAndAssignNode,
+    DiscoverAndAssignValue,
+    LeaveNode,
+    OneToOneNode,
+)
+from guzzi_reactive_primitives.discover_and_assign import FanInNode
 from guzzi_contcert.typing import ContCert
 from guzzi_reactive_primitives.typing import ItemScheduler
 from guzzi_reactive_primitives.cancellable import init_cancellation_state
@@ -19,7 +25,7 @@ from guzzi_single.single_tree.subscription_result import (
 E = TypeVar("E", contravariant=True)
 
 
-class SingleNode[S, A, U, E](DiscoverAndAssignNode[S], ABC):
+class SingleNode[S, A: DiscoverAndAssignValue, U, E](DiscoverAndAssignNode[S, A], ABC):
     @abstractmethod
     def subscribe(
         self,
@@ -30,7 +36,7 @@ class SingleNode[S, A, U, E](DiscoverAndAssignNode[S], ABC):
 
 
 class SingleLeave[S: BaseState, A: BaseSubscribeArgs, U, E](
-    SingleNode[S, A, U, E], ABC
+    SingleNode[S, A, U, E], LeaveNode[S, A], ABC
 ):
     @abstractmethod
     def _subscribe(
@@ -80,28 +86,30 @@ class SingleLeave[S: BaseState, A: BaseSubscribeArgs, U, E](
             cancellable=cancellation,
         )
 
-    @override
-    def discover(self, state: S) -> S:
-        return state
+    # @override
+    # def discover(self, state: S) -> S:
+    #     return state
+    #
+    # @override
+    # def assign(
+    #     self,
+    #     state: S,
+    #     virtual_count: int,
+    #     async_index: int,
+    # ) -> S:
+    #     return state
 
-    @override
-    def assign(
-        self,
-        state: S,
-        virtual_count: int,
-        async_index: int,
-    ) -> S:
-        return state
 
-
-class SingleChildSingleNode[S, A, U, V, E0, E1](SingleNode[S, A, V, E1], ABC):
+class SingleChildSingleNode[S, A: DiscoverAndAssignValue, U, V, E0, E1](
+    SingleNode[S, A, V, E1], OneToOneNode[S, A], ABC
+):
     """
     Represents a continuation monad node with a single child.
     """
 
-    @property
-    @abstractmethod
-    def p_child(self) -> SingleNode[S, A, U, E0]: ...
+    # @property
+    # @abstractmethod
+    # def p_child(self) -> SingleNode[S, A, U, E0]: ...
 
     # @override
     # def discover(self, state: S) -> S:
@@ -117,31 +125,35 @@ class SingleChildSingleNode[S, A, U, V, E0, E1](SingleNode[S, A, V, E1], ABC):
     #     return self.p_child.assign(state, virtual_count, async_index)
 
 
-class MultiChildrenSingleNode[S, A, U, V, E](SingleNode[S, A, V, E], ABC):
+class MultiChildrenSingleNode[S, A: DiscoverAndAssignValue, U, V, E](
+    SingleNode[S, A, V, E],
+    FanInNode[S, A],
+    ABC,
+):
     """
     Represents a state monad node with two children.
     """
 
-    @property
-    @abstractmethod
-    def p_children(self) -> tuple[SingleNode[S, A, U, E], ...]: ...
+    # @property
+    # @abstractmethod
+    # def p_children(self) -> tuple[SingleNode[S, A, U, E], ...]: ...
 
-    @override
-    def discover(
-        self,
-        state: S,
-    ) -> S:
-        for child in self.p_children:
-            state = child.discover(state)
-        return state
-
-    @override
-    def assign(
-        self,
-        state: S,
-        virtual_count: int,
-        async_index: int,
-    ) -> S:
-        for child in self.p_children:
-            state = child.assign(state, virtual_count, async_index)
-        return state
+    # @override
+    # def discover(
+    #     self,
+    #     state: S,
+    # ) -> S:
+    #     for child in self.p_children:
+    #         state = child.discover(state)
+    #     return state
+    #
+    # @override
+    # def assign(
+    #     self,
+    #     state: S,
+    #     virtual_count: int,
+    #     async_index: int,
+    # ) -> S:
+    #     for child in self.p_children:
+    #         state = child.assign(state, virtual_count, async_index)
+    #     return state
