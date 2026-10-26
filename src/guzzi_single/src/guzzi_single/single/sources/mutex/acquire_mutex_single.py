@@ -4,12 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, override
 
+from guzzi_reactive_primitives.abc import BaseState
+
 from guzzi_single.single.single import Single
 from guzzi_single.single_tree.fan_out.mutex.mutex import Mutex
 from guzzi_single.single_tree.fan_out.mutex.single_acquire import AcquireSingleNode
 from guzzi_single.single_tree.operations.flat_map import init_flat_map
-from guzzi_single.single_tree.base_state import BaseState
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
+from guzzi_single.typing import BaseSubscribeArgs
 
 
 @dataclass(frozen=True)

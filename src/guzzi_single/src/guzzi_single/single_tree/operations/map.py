@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Callable, override
 
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
+
 from guzzi_lambdatrace import capture_lambda_frame, capture_lambda_trace_error
 from guzzi_lambdatrace.typing import LambdaFrame, LambdaTraceError
 from guzzi_contcert.typing import ContCert
@@ -12,9 +14,7 @@ from guzzi_single.single_tree.notifications import (
     init_on_error,
     init_on_success,
 )
-from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.node import SingleChildSingleNode, SingleNode
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.subscription_result import SubscriptionResult
 

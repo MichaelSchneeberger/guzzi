@@ -1,13 +1,11 @@
 from dataclasses import dataclass
 from typing import override
 
-from guzzi_reactive_primitives.typing import ItemScheduler
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs, ItemScheduler
 
 from guzzi_single.single_tree.notifications import init_on_error
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.node import SingleLeave
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 
 
 @dataclass(frozen=True)

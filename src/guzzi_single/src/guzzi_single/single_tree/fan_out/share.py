@@ -8,11 +8,10 @@ from guzzi_common.error_trace import capture_error_trace
 from guzzi_common.typing import ErrorTrace
 from guzzi_reactive_primitives.abc import FanOutNode, FanOutState
 from guzzi_reactive_primitives.impl import FanOutStateImpl
-from guzzi_reactive_primitives.typing import Cancellable, ItemScheduler
+from guzzi_reactive_primitives.typing import BaseSubscribeArgs, Cancellable, ItemScheduler
 
 from guzzi_contcert import init_composite_contcert, take
 from guzzi_contcert.typing import ContCert, ContCertLogger
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.node import SingleChildSingleNode, SingleNode
 from guzzi_single.single_tree.notifications import (
     Notification,

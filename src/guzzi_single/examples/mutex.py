@@ -2,11 +2,10 @@ from collections.abc import Generator
 from guzzi_do import do
 from guzzi_lambdatrace.typing import LambdaTraceError
 import guzzi_single as gs
-from guzzi_single.abc import Single
-from guzzi_single.typing import BaseState, BaseSubscribeArgs
+from guzzi_single.typing import BaseState, BaseSubscribeArgs, Mutex, Single
 
 @do()
-def gen_task(mutex, name) -> Generator[None, None, Single[BaseState, BaseSubscribeArgs, str, LambdaTraceError]]:
+def gen_task(mutex: Mutex, name: str) -> Generator[None, None, Single[str, LambdaTraceError]]:
     # mutex = yield from gs.create_mutex(initial=1)
     print(f'1 {name}')
     value = yield from gs.acquire(mutex)
@@ -18,7 +17,7 @@ def gen_task(mutex, name) -> Generator[None, None, Single[BaseState, BaseSubscri
 
 
 @do()
-def gen_setup() -> Generator[None, None, Single[BaseState, BaseSubscribeArgs, str, LambdaTraceError]]:
+def gen_setup() -> Generator[None, None, Single[str, LambdaTraceError]]:
     mutex = yield from gs.create_mutex(initial=1, async_index=3)
     t1 = yield from gs.create_task(1, gen_task(mutex, 't1'))
     t2 = yield from gs.create_task(2, gen_task(mutex, 't2'))

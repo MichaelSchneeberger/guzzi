@@ -1,4 +1,5 @@
 
+from guzzi_reactive_primitives.typing import BaseState
 from guzzi_single.errors import SingleError
 from guzzi_single.single.sources.task.task_single import TaskSingle, TaskSingleCompositeSubscribeArgs
 from guzzi_single.single_tree.fan_out.task.subject import TaskSubject
@@ -8,7 +9,6 @@ from guzzi_single.single_tree.operations.arg_counter import (
     ArgCounterSharedMemory,
 )
 from guzzi_single.single_tree.operations.map import init_map
-from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single.single import (
     Single,
 )

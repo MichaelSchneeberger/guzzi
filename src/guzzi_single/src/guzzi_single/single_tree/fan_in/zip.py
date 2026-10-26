@@ -4,11 +4,9 @@ from threading import Lock
 from typing import override
 
 from guzzi_common.error_trace import capture_error_trace
-from guzzi_reactive_primitives.typing import Cancellable, ItemScheduler
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs, Cancellable, ItemScheduler
 
 from guzzi_contcert.typing import ContCert, ContCertLogger
-from guzzi_single.single_tree.base_state import BaseState
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.node import MultiChildrenSingleNode, SingleNode
 from guzzi_single.single_tree.notifications import (
     Notification,

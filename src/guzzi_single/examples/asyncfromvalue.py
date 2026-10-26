@@ -8,7 +8,7 @@ async def gen_error():
         v2 = await gs.from_value("hello 2")
         v3 = await gs.from_value("hello 3")
         print((v2, v3))
-    # raise Exception("velo exception")
+    raise Exception("velo exception")
     return gs.from_value("hello 3")
 
 source = gen_error()

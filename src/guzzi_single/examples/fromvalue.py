@@ -8,7 +8,7 @@ from guzzi_single.typing import Single
 def gen_error() -> Generator[None, None, Single[str, LambdaTraceError]]:
     _ = yield from gs.from_value("hello 1")
     _ = yield from gs.from_value("hello 2")
-    # raise Exception("velo exception")
+    raise Exception("velo exception")
     return gs.from_value("hello 3")
 
 source = gen_error()

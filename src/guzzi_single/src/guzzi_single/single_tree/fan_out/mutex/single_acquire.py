@@ -3,13 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import override
 
-from guzzi_reactive_primitives.typing import ItemScheduler
+from guzzi_reactive_primitives.typing import BaseState, ItemScheduler
 
 from guzzi_contcert.abc import ContCert
 from guzzi_contcert.errors import ErrorTrace
 from guzzi_scheduler import init_task
-from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
-from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.fan_out.mutex.mutex import Mutex
 from guzzi_single.single_tree.fan_out.mutex.observer import MutexObserver
 from guzzi_single.single_tree.fan_out.mutex.state_transitions import acquire_transition

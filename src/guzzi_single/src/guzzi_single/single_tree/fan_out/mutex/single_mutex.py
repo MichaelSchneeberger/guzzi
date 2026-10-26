@@ -6,8 +6,9 @@ from threading import Lock
 from dataclasses import dataclass
 from typing import override
 
+from guzzi_reactive_primitives.typing import BaseState
+
 from guzzi_contcert import init_async_index_translation
-from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.fan_out.mutex.mutex import Mutex
 from guzzi_single.single_tree.fan_out.mutex.shared_memory import MutexSharedMemory
 from guzzi_single.single_tree.fan_out.mutex.states import IdleState

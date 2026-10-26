@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, replace
+from typing import Never, override
+
+from guzzi_scheduler.typing import Trampoline, LoopLikeScheduler
+
+
+@dataclass
+class OnNext[U](ABC):
+    @property
+    @abstractmethod
+    def p_item(self) -> U: ...
+
+    @property
+    @abstractmethod
+    def p_trampoline(self) -> Trampoline: ...
+
+    @property
+    @abstractmethod
+    def p_item_scheduler(self) -> LoopLikeScheduler: ...
+
+    @abstractmethod
+    def update_item[V](self, item: V) -> OnNext[V]: ...
+
+
+@dataclass
+class OnNextAndComplete[U](ABC):
+    @property
+    @abstractmethod
+    def p_item(self) -> U: ...
+
+    @property
+    @abstractmethod
+    def p_trampoline(self) -> Trampoline: ...
+
+    @property
+    @abstractmethod
+    def p_item_scheduler(self) -> LoopLikeScheduler: ...
+
+    @abstractmethod
+    def update_item[V](self, item: V) -> OnNextAndComplete[V]: ...
+
+
+@dataclass
+class OnCompleted(ABC):
+    @property
+    @abstractmethod
+    def p_trampoline(self) -> Trampoline: ...
+
+    @property
+    @abstractmethod
+    def p_item_scheduler(self) -> LoopLikeScheduler: ...
+
+
+@dataclass
+class OnError[E](ABC):
+    @property
+    @abstractmethod
+    def p_exception(self) -> E: ...
+
+    @property
+    @abstractmethod
+    def p_trampoline(self) -> Trampoline: ...
+
+    @property
+    @abstractmethod
+    def p_item_scheduler(self) -> LoopLikeScheduler: ...
+
+
+type NotificationNext[U, E] = OnNext[U]
+type NotificationLast[U, E] = OnNextAndComplete[U] | OnCompleted | OnError[E]
+
+
+@dataclass
+class OnNextImpl[U](OnNext[U]):
+    item: U
+    trampoline: Trampoline
+    item_scheduler: LoopLikeScheduler
+
+    @property
+    @override
+    def p_item(self) -> U:
+        return self.item
+
+    @property
+    @override
+    def p_trampoline(self) -> Trampoline:
+        return self.trampoline
+
+    @property
+    @override
+    def p_item_scheduler(self) -> LoopLikeScheduler:
+        return self.item_scheduler
+
+    @override
+    def update_item[V](self, item: V) -> OnNext[V]:
+        return replace(self, item=item)  # pyright: ignore[reportReturnType]
+
+
+def init_on_next[U](
+    item: U,
+    trampoline: Trampoline,
+    item_scheduler: LoopLikeScheduler,
+) -> OnNext[U]:
+    return OnNextImpl(
+        item=item,
+        trampoline=trampoline,
+        item_scheduler=item_scheduler,
+    )
+
+
+@dataclass
+class OnNextAndCompleteImpl[U](OnNextAndComplete[U]):
+    item: U
+    trampoline: Trampoline
+    item_scheduler: LoopLikeScheduler
+
+    @property
+    @override
+    def p_item(self) -> U:
+        return self.item
+
+    @property
+    @override
+    def p_trampoline(self) -> Trampoline:
+        return self.trampoline
+
+    @property
+    @override
+    def p_item_scheduler(self) -> LoopLikeScheduler:
+        return self.item_scheduler
+
+    @override
+    def update_item[V](self, item: V) -> OnNextAndComplete[V]:
+        return replace(self, item=item)  # pyright: ignore[reportReturnType]
+
+
+def init_on_next_and_complete[U](
+    item: U,
+    trampoline: Trampoline,
+    item_scheduler: LoopLikeScheduler,
+) -> OnNextAndComplete[U]:
+    return OnNextAndCompleteImpl(
+        item=item,
+        trampoline=trampoline,
+        item_scheduler=item_scheduler,
+    )
+
+
+@dataclass
+class OnCompletedImpl(OnCompleted):
+    trampoline: Trampoline
+    item_scheduler: LoopLikeScheduler
+
+    @property
+    @override
+    def p_trampoline(self) -> Trampoline:
+        return self.trampoline
+
+    @property
+    @override
+    def p_item_scheduler(self) -> LoopLikeScheduler:
+        return self.item_scheduler
+
+
+def init_on_completed(
+    trampoline: Trampoline,
+    item_scheduler: LoopLikeScheduler,
+) -> OnCompleted:
+    return OnCompletedImpl(
+        trampoline=trampoline,
+        item_scheduler=item_scheduler,
+    )
+
+
+@dataclass
+class OnErrorImpl[E](OnError[E]):
+    exception: E
+    trampoline: Trampoline
+    item_scheduler: LoopLikeScheduler
+
+    @property
+    @override
+    def p_exception(self) -> E:
+        return self.exception
+
+    @property
+    @override
+    def p_trampoline(self) -> Trampoline:
+        return self.trampoline
+
+    @property
+    @override
+    def p_item_scheduler(self) -> LoopLikeScheduler:
+        return self.item_scheduler
+
+
+def init_on_error[E](
+    exception: E,
+    trampoline: Trampoline,
+    item_scheduler: LoopLikeScheduler,
+) -> OnError[E]:
+    return OnErrorImpl(
+        exception=exception,
+        trampoline=trampoline,
+        item_scheduler=item_scheduler,
+    )
+

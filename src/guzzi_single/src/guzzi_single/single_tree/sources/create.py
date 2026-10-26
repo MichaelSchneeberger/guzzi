@@ -4,11 +4,10 @@ from dataclasses import dataclass
 from typing import Callable, override
 
 from guzzi_reactive_primitives.abc import LeaveNode
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
 from guzzi_lambdatrace import capture_lambda_trace_error
 from guzzi_lambdatrace.typing import LambdaTraceError
 
-from guzzi_single.single_tree.base_state import BaseState
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.sources.from_error import init_from_error

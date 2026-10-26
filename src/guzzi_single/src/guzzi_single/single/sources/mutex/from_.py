@@ -1,14 +1,14 @@
 from typing import Never
 
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
+
 
 from guzzi_single.single.sources.mutex.acquire_mutex_single import AcquireMutexSingle
 from guzzi_single.single.sources.mutex.mutex_single import MutexSingle
 from guzzi_single.single_tree.fan_out.mutex.mutex import Mutex
 from guzzi_single.single_tree.fan_out.mutex.single_get_value import GetValueSingleNode
 from guzzi_single.single_tree.fan_out.mutex.single_set_value import SetValueSingleNode
-from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.sources.from_value import init_from_value
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single.single import (
     Single,
     init_single,

@@ -10,6 +10,7 @@ from guzzi_lambdatrace.typing import LambdaTrace
 from guzzi_scheduler.typing import Scheduler
 
 
+# Delete me
 class BaseSubscribeArgs(DiscoverAndAssignValue, ABC):
     @property
     @abstractmethod

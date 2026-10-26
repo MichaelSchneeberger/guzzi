@@ -4,21 +4,19 @@ from logging import Logger
 from typing import Generator, cast, override
 
 from guzzi_reactive_primitives import init_item_scheduler
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
 
 from guzzi_contcert import init_contcert_logger
 from guzzi_contcert.errors import ErrorTrace
 from guzzi_contcert.typing import ContCert
 
-from guzzi_lambdatrace import init_empty_lambda_trace
+from guzzi_lambdatrace import capture_lambda_frame, init_empty_lambda_trace
+from guzzi_lambdatrace.typing import LambdaTrace
 import guzzi_scheduler as gs
 
 from guzzi_single.single_tree.notifications import Notification, OnError, OnSuccess
-from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.base_subscribe_args import (
-    BaseSubscribeArgs,
-)
 from guzzi_single.single_tree.state import StateImpl
 from guzzi_single.single_tree.subscribe_args import SubscribeArgsImpl
 
@@ -88,7 +86,12 @@ def run[S: BaseState, A: BaseSubscribeArgs, U, E](
     source: SingleNode[S, A, U, E],
     async_index: int | None = None,
     error_logger: Logger | None = None,
+    lambda_stack: LambdaTrace | None = None,
 ) -> U | E:
+
+    if lambda_stack is None:
+        lambda_stack = init_empty_lambda_trace()
+        lambda_stack = lambda_stack.append(capture_lambda_frame(index=1))
 
     if async_index is None:
         async_index = 1
@@ -152,10 +155,11 @@ def run[S: BaseState, A: BaseSubscribeArgs, U, E](
         assign={},
         share_single_observers={},
     )
+
     args = SubscribeArgsImpl(
         virtual_count=virtual_count,
         async_index=async_index,
-        lambda_stack=init_empty_lambda_trace(),
+        lambda_stack=lambda_stack, 
         scheduler=scheduler,
         task_observers={},
         mutexes={},
@@ -164,10 +168,9 @@ def run[S: BaseState, A: BaseSubscribeArgs, U, E](
     )
 
     state = source.discover(state)
-    # print(state)
     state = source.assign(
         state, args
-    )  # virtual_count=virtual_count, async_index=async_index)
+    )
 
     def scheduler_callable():
 

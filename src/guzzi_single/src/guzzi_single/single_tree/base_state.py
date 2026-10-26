@@ -8,7 +8,7 @@ from guzzi_reactive_primitives.typing import ItemScheduler
 from guzzi_contcert.typing import ContCertLogger
 from guzzi_scheduler.typing import Scheduler
 
-
+# Todo: Delete me
 class BaseState(ABC):
     @property
     @abstractmethod

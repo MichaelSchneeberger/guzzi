@@ -4,6 +4,8 @@ from abc import ABC
 from dataclasses import dataclass
 from typing import Callable, override
 
+from guzzi_reactive_primitives.typing import BaseState
+
 
 from guzzi_single.single.single import Single
 from guzzi_single.single_tree.fan_out.task.single_connect import init_connectable_node
@@ -13,7 +15,6 @@ from guzzi_single.single_tree.fan_out.task.subscribe_args import (
 )
 from guzzi_single.single_tree.operations.flat_map import init_flat_map
 from guzzi_single.single_tree.node import SingleNode
-from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.operations.arg_counter import ArgCounterCompositeSubscribeArgs, ArgCounterSharedMemory, IncreaseArgCountSingleNode
 from guzzi_single.single_tree.sources.from_error import init_from_error
 from guzzi_single.single_tree.sources.from_value import init_from_value

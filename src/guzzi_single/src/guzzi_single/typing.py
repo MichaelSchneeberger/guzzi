@@ -1,3 +1,4 @@
+from guzzi_single.single_tree.fan_out.mutex.mutex import Mutex
 from .single_tree.notifications import (
     Notification,
     OnSuccess,
@@ -16,4 +17,5 @@ __all__ = [
     "BaseSubscribeArgs",
     "Observer",
     "Single",
+    "Mutex",
 ]

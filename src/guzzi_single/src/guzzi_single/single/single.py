@@ -7,6 +7,7 @@ from sre_parse import State
 from typing import Callable, Self, override
 
 from guzzi_reactive_primitives.abc import OneToOneNode
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
 
 from guzzi_contcert.typing import ContCert
 
@@ -14,8 +15,8 @@ from guzzi_single.single_tree.fan_out.share import ShareSingleNode
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.operations.flat_map import init_flat_map
 from guzzi_single.single_tree.node import SingleNode, SingleChildSingleNode
-from guzzi_single.single_tree.base_state import BaseState
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
+# from guzzi_reactive_primitives.base_state import BaseState
+# from guzzi_reactive_primitives.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.operations.map import init_map
 from guzzi_single.single_tree.subscribe_args import SubscribeArgs
 
@@ -73,11 +74,12 @@ class Single[S: BaseState, A: BaseSubscribeArgs, U, E](
     def flat_map[V, E1](
         self,
         func: Callable[[U], Single[S, A, V, E1]],
+        index: int = 1,
     ) -> Single[S, A, V, E1]:
         child = init_flat_map(
             child=self.child, 
             func=func, 
-            index=1,
+            index=index,
         )
 
         return self.copy(

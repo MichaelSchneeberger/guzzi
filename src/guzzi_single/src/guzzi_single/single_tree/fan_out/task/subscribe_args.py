@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
 from typing import Any, Self, override
 
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
+from guzzi_reactive_primitives.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.fan_out.task.observer import TaskObserver
 
 class TaskSubscribeArgs(ABC):

@@ -1,6 +1,8 @@
 from datetime import datetime
 from typing import Never
 
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
+
 from guzzi_scheduler.typing import InstantScheduler, Scheduler, Trampoline
 
 from guzzi_single.single_tree.fan_in.zip import Zip
@@ -15,9 +17,9 @@ from guzzi_single.single_tree.sources.schedule import (
     init_schedule_on,
     init_schedule_relative,
 )
-from guzzi_single.single_tree.base_state import BaseState
+# from guzzi_reactive_primitives.base_state import BaseState
 from guzzi_single.single_tree.sources.from_value import init_from_value
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
+# from guzzi_reactive_primitives.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single.single import (
     Single,
     init_single,

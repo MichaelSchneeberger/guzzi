@@ -8,7 +8,7 @@ from guzzi_reactive_primitives.abc import DiscoverAndAssignValue, LeaveNode
 
 
 from guzzi_single.errors import UnexpectedError
-from guzzi_single.single_tree.base_state import BaseState
+from guzzi_reactive_primitives.base_state import BaseState
 from guzzi_single.single_tree.node import SingleChildSingleNode, SingleNode
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.sources.from_error import init_from_error
@@ -19,7 +19,7 @@ from abc import ABC, abstractmethod
 from dataclasses import replace
 from typing import Self
 
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
+from guzzi_reactive_primitives.base_subscribe_args import BaseSubscribeArgs
 
 
 class ArgCounterSubscribeArgs(DiscoverAndAssignValue, ABC):

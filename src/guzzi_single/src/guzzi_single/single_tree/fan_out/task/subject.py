@@ -6,7 +6,7 @@ from guzzi_common.abc import ErrorTrace
 from guzzi_contcert.typing import ContCert
 from guzzi_scheduler import init_trampoline
 from guzzi_scheduler.task import init_task
-from guzzi_single.single_tree.base_state import BaseState
+from guzzi_reactive_primitives.base_state import BaseState
 from guzzi_single.single_tree.fan_out.task.cancellable import (
     TaskSubscriptionCancellable,
 )

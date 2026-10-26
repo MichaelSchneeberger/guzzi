@@ -7,7 +7,7 @@ from typing import Never, override
 
 from guzzi_common.abc import ErrorTrace
 from guzzi_reactive_primitives import schedule_item
-from guzzi_reactive_primitives.typing import ItemScheduler
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs, ItemScheduler
 
 from guzzi_contcert.typing import ContCert
 import guzzi_scheduler as gs
@@ -21,9 +21,7 @@ from guzzi_scheduler.typing import (
 from guzzi_reactive_primitives.cancellable import init_cancellation_state
 from guzzi_single.single_tree.notifications import init_on_success
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.base_state import BaseState
 from guzzi_single.single_tree.node import SingleNode
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.subscription_result import (
     SubscriptionResult,
     init_subscription_result,

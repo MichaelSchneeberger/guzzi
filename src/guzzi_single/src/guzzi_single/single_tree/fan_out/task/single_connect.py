@@ -7,7 +7,7 @@ from typing import override
 from guzzi_contcert import init_async_index_translation
 from guzzi_contcert.errors import ErrorTrace
 from guzzi_reactive_primitives.abc import OneToOneNode
-from guzzi_single.single_tree.base_state import BaseState
+from guzzi_reactive_primitives.base_state import BaseState
 from guzzi_single.single_tree.fan_out.task.cancellable import ConnectableCancellable
 from guzzi_single.single_tree.fan_out.task.observer import TaskObserver
 from guzzi_single.single_tree.fan_out.task.shared_memory import TaskSharedMemory

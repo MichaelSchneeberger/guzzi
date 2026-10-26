@@ -2,7 +2,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
 from typing import Any, Self, override
 
-from guzzi_single.single_tree.base_subscribe_args import BaseSubscribeArgs, BaseSubscribeArgsImpl
+from guzzi_reactive_primitives.abc import BaseSubscribeArgs, BaseSubscribeArgsImpl
+
 from guzzi_single.single_tree.fan_out.mutex.mutex import Mutex
 from guzzi_single.single_tree.fan_out.mutex.shared_memory import MutexSharedMemory
 
