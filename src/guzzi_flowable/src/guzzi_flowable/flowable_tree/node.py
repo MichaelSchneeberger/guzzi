@@ -3,9 +3,16 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TypeVar, override
 
-# from guzzi_flowable.flowable_tree.assignvirtualcount import AssignVirtualCount
+from guzzi_reactive_primitives.abc import (
+    DiscoverAndAssignNode,
+    DiscoverAndAssignValue,
+    LeaveNode,
+    OneToOneNode,
+)
+from guzzi_reactive_primitives.discover_and_assign import FanInNode
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
+
 from guzzi_flowable.flowable_tree.observer import Observer
-from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
 
 
 A = TypeVar("A", contravariant=True)
@@ -17,13 +24,9 @@ A = TypeVar("A", contravariant=True)
 E = TypeVar("E", contravariant=True)
 
 
-class FlowableNode[S, A, U, E](ABC):
-    @abstractmethod
-    def discover(self, state: S) -> S: ...
-
-    @abstractmethod
-    def assign(self, state: S, virtual_count: int, async_index: int) -> S: ...
-
+class FlowableNode[S, A: DiscoverAndAssignValue, U, E](
+    DiscoverAndAssignNode[S, A], ABC
+):
     @abstractmethod
     def unsafe_subscribe(
         self,
@@ -36,30 +39,42 @@ class FlowableNode[S, A, U, E](ABC):
         """
 
 
-class SingleChildFlowableNode[S, A, U, V, E](FlowableNode[S, A, V, E], ABC):
+class FlowableLeave[S, A: DiscoverAndAssignValue, U, E](
+    FlowableNode[S, A, U, E],
+    LeaveNode[S, A],
+    ABC,
+): ...
+
+
+class SingleChildFlowableNode[S, A: DiscoverAndAssignValue, U, V, E](
+    FlowableNode[S, A, V, E],
+    OneToOneNode[S, A],
+    ABC,
+):
     """
     Represents a state monad node with a single child.
     """
 
     @property
     @abstractmethod
-    def p_child(self) -> FlowableNode[S, A, U, E]: ...
-
     @override
-    def discover(self, state: S) -> S:
-        return self.p_child.discover(state)
-
-    @override
-    def assign(
-        self,
-        state: S,
-        virtual_count: int,
-        async_index: int,
-    ) -> S:
-        return self.p_child.assign(state, virtual_count, async_index)
+    def p_child(self) -> FlowableNode[S, A, V, E]: ...
 
 
-class TwoChildrenFlowableNode[S, A, L, R, V, E](FlowableNode[S, A, V, E], ABC):
+class MultiChildrenFlowableNode[S, A: DiscoverAndAssignValue, U, V, E](
+    FlowableNode[S, A, V, E],
+    FanInNode[S, A],
+    ABC,
+):
+    """
+    Represents a state monad node with two children.
+    """
+
+
+class TwoChildrenFlowableNode[S, A: DiscoverAndAssignValue, L, R, V, E](
+    MultiChildrenFlowableNode[S, A, L | R, V, E],
+    ABC,
+):
     """
     Represents a state monad node with two children.
     """
@@ -72,52 +87,7 @@ class TwoChildrenFlowableNode[S, A, L, R, V, E](FlowableNode[S, A, V, E], ABC):
     @abstractmethod
     def p_right(self) -> FlowableNode[S, A, R, E]: ...
 
-    @override
-    def discover(
-        self,
-        state: S,
-    ) -> S:
-        state = self.p_left.discover(state)
-        state = self.p_right.discover(state)
-        return state
-
-    @override
-    def assign(
-        self,
-        state: S,
-        virtual_count: int,
-        async_index: int,
-    ) -> S:
-        state = self.p_left.assign(state, virtual_count, async_index)
-        state = self.p_right.assign(state, virtual_count, async_index)
-        return state
-
-
-class MultiChildrenFlowableNode[S, A, U, V, E](FlowableNode[S, A, V, E], ABC):
-    """
-    Represents a state monad node with two children.
-    """
-
     @property
-    @abstractmethod
-    def p_children(self) -> tuple[FlowableNode[S, A, U, E], ...]: ...
-
     @override
-    def discover(
-        self,
-        state: S,
-    ) -> S:
-        for child in self.p_children:
-            state = child.discover(state)
-        return state
-
-    @override
-    def assign(
-        self,
-        state: S,
-        virtual_count: int,
-        async_index: int,
-    ) -> S:
-        for child in self.p_children:
-            state = child.assign(state, virtual_count, async_index)
-        return state
+    def p_children(self) -> tuple[FlowableNode[S, A, L | R, E], ...]:
+        return (self.p_left, self.p_right)

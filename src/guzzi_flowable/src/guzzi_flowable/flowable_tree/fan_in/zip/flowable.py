@@ -5,16 +5,15 @@ from typing import Callable, override
 
 from dataclasses import dataclass
 
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
+
 from guzzi_contcert.typing import ContCert
 
-from guzzi_flowable.cancellable import Cancellable
+from guzzi_reactive_primitives.cancellable import Cancellable
+from guzzi_flowable.flowable_tree.fan_in.zip.state_machine import ActiveState
 from guzzi_flowable.flowable_tree.observer import Observer
-from guzzi_flowable.flowable_tree.base_state import BaseState
-from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
-from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import MultiChildrenFlowableNode, FlowableNode
-from guzzi_flowable.flowable_tree.fan_in.zip.states import ActiveState
-from guzzi_flowable.flowable_tree.fan_in.zip.state_transitions import ToStateTransition
 from guzzi_flowable.flowable_tree.fan_in.zip.shared_memory import ZipSharedMemory
 from guzzi_flowable.flowable_tree.fan_in.zip.cancellable import ZipCancellable
 from guzzi_flowable.flowable_tree.fan_in.zip.observer import ZipObserver
@@ -41,8 +40,8 @@ class ControlledZipFlowableNode[S: BaseState, A: BaseSubscribeArgs, U, V, E](
             acc=self.acc,
             n_children=len(self.children),
             cancellables=None,  # pyright: ignore[reportArgumentType]
-            transition=None,  # pyright: ignore[reportArgumentType]
-            transition_lock=Lock(),
+            state=None,  # pyright: ignore[reportArgumentType]
+            state_lock=Lock(),
             certs=[],
             certs_lock=Lock(),
             items=deque(),
@@ -71,12 +70,11 @@ class ControlledZipFlowableNode[S: BaseState, A: BaseSubscribeArgs, U, V, E](
 
         n_children = len(self.children)
 
-        shared.transition = ToStateTransition(
-            state=ActiveState(
-                requested_ids=set(range(n_children)),
-                completed_ids=set(),
-            )
+        shared.state = ActiveState(
+            requested_ids=set(range(n_children)),
+            completed_ids=set(),
         )
+
         shared.cancellables = dict(cancellables)
         shared.certs = certs
 

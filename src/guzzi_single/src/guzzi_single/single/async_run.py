@@ -6,6 +6,7 @@ from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
 
 from guzzi_lambdatrace import init_empty_lambda_trace
 from guzzi_single.single.single import Single, TypedSingle
+
 # from guzzi_reactive_primitives.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single_tree.operations.flat_map import init_flat_map
 from guzzi_single.single_tree.run import run
@@ -38,7 +39,6 @@ from guzzi_single.single_tree.run import run
 #         return monad.flat_map(fn)
 #
 #     return monad.flat_map(fn)
-
 
 
 def run_async[S: BaseState, A: BaseSubscribeArgs, U, E](
@@ -74,8 +74,8 @@ def run_async[S: BaseState, A: BaseSubscribeArgs, U, E](
     source = monad.flat_map(fn, index=2)
 
     # child = init_flat_map(
-    #     child=monad.child, 
-    #     func=fn, 
+    #     child=monad.child,
+    #     func=fn,
     #     index=1,
     # )
     #
@@ -87,5 +87,5 @@ def run_async[S: BaseState, A: BaseSubscribeArgs, U, E](
         source=source,
         async_index=async_index,
         error_logger=error_logger,
-        lambda_stack = init_empty_lambda_trace(),
+        lambda_stack=init_empty_lambda_trace(),
     )

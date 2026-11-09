@@ -17,7 +17,7 @@ from guzzi_flowable.flowable_tree.notifications import (
 from guzzi_flowable.flowable_tree.base_state import BaseState
 from guzzi_flowable.flowable_tree.observer import Observer
 from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
-from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import FlowableNode, SingleChildFlowableNode
 from guzzi_lambdatrace import capture_lambda_frame, format_lambda_trace
 from guzzi_lambdatrace.typing import LambdaFrame, LambdaTrace

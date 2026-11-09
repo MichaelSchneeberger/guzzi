@@ -5,8 +5,8 @@ from typing import override
 
 from dataclasses import dataclass
 
-from guzzi_flowable.cancellable import init_cancellation_state
-from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.cancellable import init_cancellation_state
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 from guzzi_flowable.state import State
 from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_flowable.flowable_tree.node import FlowableNode, SingleChildFlowableNode

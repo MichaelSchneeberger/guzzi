@@ -14,7 +14,7 @@ from guzzi_flowable.flowable_tree.fan_out.async_share.state_transitions import (
     SubscribeTransition,
 )
 from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
-from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import FlowableNode
 from guzzi_flowable.flowable_tree.fan_out.async_share.observer import AsyncShareObserver
 from guzzi_flowable.flowable_tree.base_state import BaseState

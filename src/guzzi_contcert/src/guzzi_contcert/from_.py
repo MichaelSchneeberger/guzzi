@@ -5,6 +5,7 @@ from guzzi_common.typing import ErrorTrace
 
 from guzzi_contcert.atomic_contcert import init_atomic_contcert
 from guzzi_contcert.contcert import ContCert
+from guzzi_contcert.contcert_logger import ContCertLogger
 
 
 def merge(
@@ -37,3 +38,23 @@ def merge(
         virtual_count=virtual_count,
         async_index=first.p_async_index,
     )
+
+
+def merge_with_error_logger(
+    certs: Iterable[ContCert],
+    logger: ContCertLogger,
+    virtual_count: int,
+    async_index: int,
+) -> ContCert:
+    match merge(
+        certs=certs,
+    ):
+        case ContCert() as cert:
+            return cert
+
+        case ErrorTrace() as error:
+            return logger.error(
+                msg=error.format(),
+                virtual_count=virtual_count,
+                async_index=async_index,
+            )

@@ -7,12 +7,12 @@ from .single_tree.run import (
 )
 from .single.single import init_single
 from .single.from_ import (
-    # create_task,
     from_value,
     schedule_on,
     schedule_relative,
     sleep,
     schedule_absolute,
+    get_lambda_trace,
     zip,
 )
 from .single.sources.task.from_ import create_task
@@ -35,7 +35,6 @@ __all__ = [
     "run",
     "run_async",
     "init_single",
-    # "init_task",
     "create_task",
     "create_mutex",
     "acquire",
@@ -45,6 +44,7 @@ __all__ = [
     "schedule_relative",
     "sleep",
     "schedule_absolute",
+    "get_lambda_trace",
     "zip",
     "typing",
     "abc",

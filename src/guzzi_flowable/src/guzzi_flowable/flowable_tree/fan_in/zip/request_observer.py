@@ -5,6 +5,14 @@ from dataclasses import dataclass
 from typing import Never, override
 
 from guzzi_contcert.typing import ContCert
+from guzzi_flowable.flowable_tree.fan_in.zip.state_machine import (
+    ActiveState,
+    CompletedState,
+    UnexpectedState,
+    request_transition,
+)
+from guzzi_flowable.flowable_tree.request_notifications import RequestNotification
+from guzzi_flowable.flowable_tree.request_observer import RequestObserver
 import guzzi_single as gs
 from guzzi_single.typing import (
     Notification as SingleNotification,
@@ -13,75 +21,54 @@ from guzzi_single.typing import (
     OnError as SingleOnError,
 )
 
-from guzzi_flowable.flowable_tree.fan_in.zip.states import (
-    ActiveState,
-    CompletedState,
-    ErrorState,
-)
-from guzzi_flowable.flowable_tree.fan_in.zip.state_transitions import (
-    RequestTransition,
-    ToStateTransition,
-)
 from guzzi_flowable.flowable_tree.fan_in.zip.shared_memory import ZipSharedMemory
 
 
 @dataclass
-class ZipRequestObserver[U, A, E](SingleObserver[None, Never]):
+class ZipRequestObserver[U, A, E](RequestObserver):
     shared: ZipSharedMemory[U, A, E]
     requested_ids: set[int]
 
     @override
     def notify(
         self,
-        notification: SingleNotification[None, Never],
+        notification: RequestNotification,
     ) -> ContCert:
-        match notification:
-            case SingleOnSuccess():
-                transition = RequestTransition(
-                    requested_ids=self.requested_ids,
-                    child=None,  # pyright: ignore[reportArgumentType]
-                )
 
-                with self.shared.transition_lock:
-                    transition.child = self.shared.transition
-                    n_state = transition.get_state()
-                    self.shared.transition = ToStateTransition(
-                        state=n_state
-                    )
+        with self.shared.state_lock:
+            n_state = request_transition(
+                state=self.shared.state, requested_ids=self.requested_ids
+            )
+            self.shared.state = n_state
 
-                match n_state:
-                    case ActiveState():
-                        pass
-
-                    case CompletedState():
-                        # todo: assure a single certificate
-                        return self.shared.certs[-1]
-
-                    case ErrorState(msg=msg):
-                        raise Exception(msg)
-
-                n_upstream: deque[tuple[int, SingleObserver[None, Never]]] = deque()
-                certs: list[ContCert] = []
-                for id, observer in self.shared.upstream:
-                    if id in self.requested_ids:
-                        cert = observer.notify(
-                            gs.init_on_success(
-                                item=None,
-                                trampoline=notification.p_trampoline,
-                                item_scheduler=notification.p_item_scheduler,
-                            )
-                        )
-                        certs.append(cert)
-
-                    else:
-                        n_upstream.append((id, observer))
-
-                self.shared.items = deque()
-                self.shared.upstream = n_upstream
-                self.shared.certs = certs[1:]
-
-                return certs[0]
-
-            case SingleOnError():
-                # todo: handle error
+        match n_state:
+            case ActiveState():
                 pass
+
+            case CompletedState():
+                # todo: assure a single certificate
+                return self.shared.certs[-1]
+
+            case UnexpectedState(msg=msg):
+                raise Exception(msg)
+
+        n_upstream: deque[tuple[int, SingleObserver[None, Never]]] = deque()
+        certs: list[ContCert] = []
+        for id, observer in self.shared.upstream:
+            if id in self.requested_ids:
+                cert = observer.notify(
+                    gs.init_on_success(
+                        item=None,
+                        item_scheduler=notification.p_item_scheduler,
+                    )
+                )
+                certs.append(cert)
+
+            else:
+                n_upstream.append((id, observer))
+
+        self.shared.items = deque()
+        self.shared.upstream = n_upstream
+        self.shared.certs = certs[1:]
+
+        return certs[0]

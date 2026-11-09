@@ -1,64 +1,68 @@
 from __future__ import annotations
 
 from threading import Lock
-from typing import Callable
+from typing import Callable, override
 
 from dataclasses import dataclass
 
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
+
 from guzzi_flowable.flowable_tree.observer import Observer
-from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
-from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import SingleChildFlowableNode, FlowableNode
-from guzzi_flowable.flowable_tree.operations.flatmap.cancellable import FlatMapCancellable
-from guzzi_flowable.flowable_tree.operations.flatmap.states import InitState
-from guzzi_flowable.flowable_tree.operations.flatmap.state_transitions import ToStateTransition
-from guzzi_flowable.flowable_tree.operations.flatmap.shared_memory import FlatMapSharedMemory
-from guzzi_flowable.flowable_tree.operations.flatmap.observer import FlatMapObserver
+from guzzi_flowable.flowable_tree.operations.flat_map.cancellable import (
+    FlatMapCancellable,
+)
+from guzzi_flowable.flowable_tree.operations.flat_map.observer import FlatMapObserver
+from guzzi_flowable.flowable_tree.operations.flat_map.shared_memory import (
+    FlatMapSharedMemory,
+)
+from guzzi_flowable.flowable_tree.operations.flat_map.state_machine import init_transition
+
+
+# @dataclass(frozen=True, repr=False)
+# class FlatMapFlowableNode[U, V](FrameSummaryMixin, SingleChildFlowableNode[U, V]):
+#     child: FlowableNode[S, U]
 
 
 @dataclass(frozen=True, repr=False)
-class FlatMapFlowableNode[U, V](FrameSummaryMixin, SingleChildFlowableNode[U, V]):
-    child: FlowableNode[S, U]
-    func: Callable[[U], FlowableNode[V]]
-    stack: tuple[FrameSummary, ...]
+class FlatMapFlowableNode[S: BaseState, A: BaseSubscribeArgs, U, V, E](
+    SingleChildFlowableNode[S, A, U, V, E]
+):
+    child: FlowableNode[S, A, U, E]
+    func: Callable[[U], FlowableNode[S, A, V, E]]
 
-    @do()
+    @override
     def unsafe_subscribe(
         self,
-        state: State,
+        state: S,
         observer: Observer[U, E],
-        args: BaseSubscribeArgs,
-    ) -> tuple[State, SubscriptionResult]:
-        shared = FlatMapSharedMemory(
-            downstream=args.observer,
-            lock=Lock(),
-            transition=ToStateTransition(
-                state=InitState(
-                    # n_completed=0,
-                    # n_children=0,
-                    active_ids=tuple(),
-                    certificates=tuple(),
-                    is_outer_completed=False,
-                ),
-            ),
-            cancellables={},
-            upstream_cancellable=None,
+        args: A,
+    ) -> tuple[S, SubscriptionResult]:
+        shared = FlatMapSharedMemory[U, V](
+            downstream=observer,
+            cancellables=None,  # pyright: ignore[reportArgumentType]
+            state=init_transition(),
+            state_lock=Lock(),
+            certs=[],
+            notifications={},
+        )
+
+        observer = FlatMapObserver(
+            shared=shared,
+            func=self.func,
+            subscription_state=state,
+            args=args,
         )
 
         state, result = self.child.unsafe_subscribe(
-            state=state, args=args.update_basics(observer=FlatMapObserver(
-                shared=shared,
-                lock=Lock(),
-                last_id=0,
-                virtual_count=args.p_virtual_count,
-                func=self.func,
-                scheduler=args.scheduler,
-                stack=self.stack,
-                raise_immediately=state.raise_immediately,
-            ))
+            state=state,
+            observer=observer,
+            args=args,
         )
 
-        shared.upstream_cancellable = result.cancellable
+        # TODO: implement this
+        # shared.upstream_cancellable = result.cancellable
 
         return state, SubscriptionResult(
             cancellable=FlatMapCancellable(
@@ -67,10 +71,17 @@ class FlatMapFlowableNode[U, V](FrameSummaryMixin, SingleChildFlowableNode[U, V]
             certificate=result.certificate,
         )
 
+    @property
+    @override
+    def p_child(self):
+        return self.child
 
-def init_flat_map_node[U, V](
-    child: FlowableNode[S, U], 
-    func: Callable[[U], FlowableNode[V]],
-    stack: tuple[FrameSummary, ...],
+
+def init_flat_map_node[S: BaseState, A: BaseSubscribeArgs, U, V, E](
+    child: FlowableNode[S, A, U, E],
+    func: Callable[[U], FlowableNode[S, A, V, E]],
 ):
-    return FlatMapFlowableNode[U, V](child=child, func=func, stack=stack)
+    return FlatMapFlowableNode(
+        child=child,
+        func=func,
+    )

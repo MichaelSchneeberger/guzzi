@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from collections import deque
 from threading import Lock
-from typing import Callable, Never
+from typing import Callable
 
 from dataclasses import dataclass
 
 from guzzi_contcert.typing import ContCert
-from guzzi_single.typing import Observer as SingleObserver
+from guzzi_flowable.flowable_tree.fan_in.zip.state_machine import ZipState
+from guzzi_flowable.flowable_tree.request_observer import RequestObserver
 
-from guzzi_flowable.cancellable import Cancellable
+from guzzi_reactive_primitives.cancellable import Cancellable
 from guzzi_flowable.flowable_tree.observer import Observer
-from guzzi_flowable.flowable_tree.fan_in.zip.state_transitions import ZipStateTransition
 
 
 @dataclass
@@ -23,8 +23,9 @@ class ZipSharedMemory[U, A, E]:
     acc: A
     n_children: int
     cancellables: dict[int, Cancellable]
-    transition: ZipStateTransition
-    transition_lock: Lock
+
+    state_lock: Lock
+    state: ZipState
 
     # there is always one certificate too few
     certs: list[ContCert]
@@ -32,4 +33,4 @@ class ZipSharedMemory[U, A, E]:
 
     # concurrently add to the Deque
     items: deque[tuple[int, U]]
-    upstream: deque[tuple[int, SingleObserver[None, Never]]]
+    upstream: deque[tuple[int, RequestObserver]]

@@ -1,36 +1,32 @@
-
 from abc import ABC
 from dataclasses import dataclass
 from typing import Never, override
 
-
 from guzzi_contcert.typing import ContCert
-from guzzi_flowable.flowable_tree.request_notifications import RequestNotification
-from guzzi_flowable.flowable_tree.request_observer import RequestObserver
-from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
-import guzzi_single as gs
+from guzzi_reactive_primitives.typing import BaseState, ItemScheduler
+from guzzi_single import init_on_success, init_single
 from guzzi_single.typing import (
     Observer as SingleObserver,
 )
 from guzzi_single.abc import (
     SingleLeave,
     Single,
-)
-from guzzi_single.impl import (
-    BaseSubscribeArgsImpl,
+    SubscribeArgsImpl,
 )
 
+from guzzi_flowable.flowable_tree.request_notifications import RequestNotification
+from guzzi_flowable.flowable_tree.request_observer import RequestObserver
 from guzzi_flowable.flowable_tree.notifications import (
     init_on_completed,
     init_on_next,
     init_on_next_and_complete,
+    init_on_error,
 )
-from guzzi_flowable.flowable_tree.base_state import BaseState
 from guzzi_flowable.flowable_tree.observer import Observer
 
 
-@dataclass
-class CreateSubscribeArgs[U, E](BaseSubscribeArgsImpl, ABC):
+@dataclass(frozen=True)
+class CreateSingleSubscribeArgs[U, E](SubscribeArgsImpl, ABC):
     flowable_observer: Observer[U, E]
 
 
@@ -43,16 +39,17 @@ class CreateObserver(RequestObserver):
         self,
         notification: RequestNotification,
     ) -> ContCert:
-        return self.observer.notify(gs.init_on_success(
-            item=None,
-            item_scheduler=notification.p_item_scheduler,
-            trampoline=notification.p_trampoline,
-        ))
+        return self.observer.notify(
+            init_on_success(
+                item=None,
+                item_scheduler=notification.p_item_scheduler,
+            )
+        )
 
 
 @dataclass(frozen=True)
 class OnNextSingleLeave[S: BaseState, U, E](
-    SingleLeave[S, CreateSubscribeArgs[U, E], None, Never]
+    SingleLeave[S, CreateSingleSubscribeArgs[U, E], None, Never]
 ):
     item: U
 
@@ -61,32 +58,29 @@ class OnNextSingleLeave[S: BaseState, U, E](
         self,
         state: S,
         observer: SingleObserver[None, Never],
-        args: CreateSubscribeArgs[U, E],
-        trampoline: Trampoline,
-        item_scheduler: LoopLikeScheduler,
+        args: CreateSingleSubscribeArgs[U, E],
+        item_scheduler: ItemScheduler,
     ) -> ContCert:
-        cert = args.flowable_observer.notify(
+        return args.flowable_observer.notify(
             init_on_next(
                 item=self.item,
-                trampoline=trampoline,
                 item_scheduler=item_scheduler,
                 observer=CreateObserver(observer),
             )
         )
-        return cert
 
 
-def init_on_next_rx_single[S: BaseState, U, E](
-    item: U,
-) -> Single[S, CreateSubscribeArgs[U, E], None, Never]:
-    return gs.init_single(
-        child=OnNextSingleLeave[S, U, E](item=item)
-    )
+class init_create_on_next[S: BaseState, E]:
+    def __new__[U](
+        cls,
+        item: U,
+    ) -> Single[S, CreateSingleSubscribeArgs[U, E], None, Never]:
+        return init_single(child=OnNextSingleLeave[S, U, E](item=item))
 
 
 @dataclass(frozen=True)
 class OnNextAndCompletedSingleLeave[S: BaseState, U, E](
-    SingleLeave[S, CreateSubscribeArgs[U, E], ContCert, Never]
+    SingleLeave[S, CreateSingleSubscribeArgs[U, E], ContCert, Never]
 ):
     item: U
 
@@ -95,66 +89,87 @@ class OnNextAndCompletedSingleLeave[S: BaseState, U, E](
         self,
         state: S,
         observer: SingleObserver[ContCert, Never],
-        args: CreateSubscribeArgs[U, E],
-        trampoline: Trampoline,
-        item_scheduler: LoopLikeScheduler,
+        args: CreateSingleSubscribeArgs[U, E],
+        item_scheduler: ItemScheduler,
     ) -> ContCert:
-        cert = args.flowable_observer.notify(
-            init_on_next_and_complete(
-                item=self.item,
-                trampoline=trampoline,
-                item_scheduler=item_scheduler,
-            )
-        )
         return observer.notify(
-            gs.init_on_success(
-                item=cert,
-                trampoline=trampoline,
+            init_on_success(
+                item=args.flowable_observer.notify(
+                    init_on_next_and_complete(
+                        item=self.item,
+                        item_scheduler=item_scheduler,
+                    )
+                ),
                 item_scheduler=item_scheduler,
             ),
         )
 
 
-class init_on_next_and_complete_rx_single[S: BaseState, U, E]:
-    def __new__(
+class init_create_on_next_and_completed[S: BaseState, E]:
+    def __new__[U](
         cls, item: U
-    ) -> Single[S, CreateSubscribeArgs[U, E], ContCert, Never]:
-        return gs.init_single(
-            child=OnNextAndCompletedSingleLeave[S, U, E](item=item)
-        )
+    ) -> Single[S, CreateSingleSubscribeArgs[U, E], ContCert, Never]:
+        return init_single(child=OnNextAndCompletedSingleLeave[S, U, E](item=item))
 
 
 @dataclass(frozen=True)
 class OnCompletedSingleLeave[S: BaseState, U, E](
-    SingleLeave[S, CreateSubscribeArgs[U, E], ContCert, E]
+    SingleLeave[S, CreateSingleSubscribeArgs[U, E], ContCert, E]
 ):
     @override
     def _subscribe(
         self,
         state: S,
         observer: SingleObserver[ContCert, Never],
-        args: CreateSubscribeArgs[U, E],
-        trampoline: Trampoline,
-        item_scheduler: LoopLikeScheduler,
+        args: CreateSingleSubscribeArgs[U, E],
+        item_scheduler: ItemScheduler,
     ) -> ContCert:
-        cert = args.flowable_observer.notify(
-            init_on_completed(
-                trampoline=trampoline,
-                item_scheduler=item_scheduler,
-            )
-        )
-
         return observer.notify(
-            gs.init_on_success(
-                item=cert,
-                trampoline=trampoline,
+            init_on_success(
+                item=args.flowable_observer.notify(
+                    init_on_completed(
+                        item_scheduler=item_scheduler,
+                    )
+                ),
                 item_scheduler=item_scheduler,
             ),
         )
 
 
-class init_on_completed_rx_single[S: BaseState, U, E]:
-    def __new__(cls) -> Single[S, CreateSubscribeArgs[U, E], ContCert, E]:
-        return gs.init_single(
-            child=OnCompletedSingleLeave[S, U, E]()
+class init_create_on_completed[S: BaseState, U, E]:
+    def __new__(cls) -> Single[S, CreateSingleSubscribeArgs[U, E], ContCert, E]:
+        return init_single(child=OnCompletedSingleLeave[S, U, E]())
+
+
+@dataclass(frozen=True)
+class OnErrorSingleLeave[S: BaseState, U, E](
+    SingleLeave[S, CreateSingleSubscribeArgs[U, E], ContCert, E]
+):
+    error: E
+
+    @override
+    def _subscribe(
+        self,
+        state: S,
+        observer: SingleObserver[ContCert, Never],
+        args: CreateSingleSubscribeArgs[U, E],
+        item_scheduler: ItemScheduler,
+    ) -> ContCert:
+        return observer.notify(
+            init_on_success(
+                item=args.flowable_observer.notify(
+                    init_on_error(
+                        exception=self.error,
+                        item_scheduler=item_scheduler,
+                    )
+                ),
+                item_scheduler=item_scheduler,
+            ),
         )
+
+
+class init_create_on_error[S: BaseState, U]:
+    def __new__[E](
+        cls, error: E
+    ) -> Single[S, CreateSingleSubscribeArgs[U, E], ContCert, E]:
+        return init_single(child=OnCompletedSingleLeave[S, U, E]())

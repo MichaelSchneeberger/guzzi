@@ -5,25 +5,24 @@ from threading import Lock
 
 from dataclasses import dataclass
 
+from guzzi_reactive_primitives.typing import Cancellable
+
 from guzzi_contcert.typing import ContCert
-from guzzi_flowable.cancellable import Cancellable
 from guzzi_flowable.flowable_tree.notifications import Notification
 from guzzi_flowable.flowable_tree.observer import Observer
-from guzzi_flowable.flowable_tree.operations.flat_map.states import FlatMapState
+from guzzi_flowable.flowable_tree.operations.flat_map.state_machine import FlatMapState
 
 
 @dataclass(frozen=False)
 class FlatMapSharedMemory[U, E]:
     downstream: Observer[U, E]
+    cancellables: dict[int, Cancellable]
 
-    state: FlatMapState
     state_lock: Lock
+    state: FlatMapState
 
     # there is always one certificate too few
     certs: list[ContCert]
-    certs_lock: Lock
 
-    # cancellables: dict[int, Cancellable]
-    # upstream_cancellable: Cancellable
-
-    notifications: deque[Notification[U, E]]
+    # notifications: deque[Notification[U, E]]
+    notifications: dict[int, Notification[U, E]]

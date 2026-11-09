@@ -15,7 +15,7 @@ from guzzi_single.single_tree.notifications import (
     init_on_success,
 )
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.subscription_result import (
+from guzzi_reactive_primitives.subscription_result import (
     SubscriptionResult,
     init_subscription_result,
 )

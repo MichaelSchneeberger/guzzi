@@ -10,6 +10,7 @@ from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.sources.get_default_scheduler import (
     init_get_default_scheduler,
 )
+from guzzi_single.single_tree.sources.get_lambda_stack import init_get_lambda_trace
 from guzzi_single.single_tree.sources.get_trampoline import init_get_trampoline
 from guzzi_single.single_tree.sources.schedule import (
     init_sleep,
@@ -17,8 +18,10 @@ from guzzi_single.single_tree.sources.schedule import (
     init_schedule_on,
     init_schedule_relative,
 )
+
 # from guzzi_reactive_primitives.base_state import BaseState
 from guzzi_single.single_tree.sources.from_value import init_from_value
+
 # from guzzi_reactive_primitives.base_subscribe_args import BaseSubscribeArgs
 from guzzi_single.single.single import (
     Single,
@@ -32,7 +35,7 @@ class from_value[S: BaseState = BaseState, A: BaseSubscribeArgs = BaseSubscribeA
         value: U,
     ) -> Single[S, A, U, Never]:
         return init_single(
-            child=init_from_value(
+            child=init_from_value[S, A](
                 value=value,
             ),
         )
@@ -59,6 +62,19 @@ class get_trampoline[
     ) -> Single[S, A, Trampoline, Never]:
         return init_single(
             child=init_get_trampoline(),
+        )
+
+class get_lambda_trace[
+    S: BaseState,
+    A: BaseSubscribeArgs,
+    # S: BaseState = BaseState,
+    # A: BaseSubscribeArgs = BaseSubscribeArgs,
+]:
+    def __new__(
+        cls,
+    ):
+        return init_single(
+            child=init_get_lambda_trace[S, A](),
         )
 
 

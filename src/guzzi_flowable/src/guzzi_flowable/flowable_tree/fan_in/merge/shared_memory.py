@@ -5,14 +5,13 @@ from collections import deque
 from threading import Lock
 
 from dataclasses import dataclass
-from typing import Never
 
 from guzzi_contcert.typing import ContCert
-from guzzi_single.typing import Observer as SingleObserver
+from guzzi_flowable.flowable_tree.request_observer import RequestObserver
 
-from guzzi_flowable.cancellable import Cancellable
+from guzzi_flowable.flowable_tree.fan_in.merge.state_machine import MergeState
+from guzzi_reactive_primitives.cancellable import Cancellable
 from guzzi_flowable.flowable_tree.observer import Observer
-from guzzi_flowable.flowable_tree.fan_in.merge.state_transitions import MergeStateTransition
 
 
 @dataclass(frozen=True)
@@ -22,7 +21,7 @@ class MergeNotifications[U](ABC): ...
 @dataclass(frozen=True)
 class OnNextMergeNotification[U](MergeNotifications[U]):
     item: U
-    observer: SingleObserver[None, Never]
+    observer: RequestObserver
 
 
 @dataclass(frozen=True)
@@ -39,8 +38,8 @@ class MergeSharedMemory[U, E]:
     downstream: Observer[U, E]
     cancellables: dict[int, Cancellable]
 
-    transition: MergeStateTransition
-    transition_lock: Lock
+    state_lock: Lock
+    state: MergeState
 
     # there is always one certificate too few
     certs: list[ContCert]

@@ -2,10 +2,10 @@
 from dataclasses import dataclass
 from typing import Never, override
 
-from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs, ItemScheduler
 
 from guzzi_contcert.typing import ContCert
-from guzzi_scheduler.typing import LoopLikeScheduler, Scheduler, Trampoline
+from guzzi_scheduler.typing import Scheduler
 
 from guzzi_single.single_tree.notifications import init_on_success
 from guzzi_single.single_tree.observer import Observer
@@ -28,14 +28,12 @@ class GetDefaultScheduler[S: BaseState, A: BaseSubscribeArgs](SingleLeave[S, A, 
         state: S,
         observer: Observer[Scheduler, E],
         args: A,
-        trampoline: Trampoline,
-        item_scheduler: LoopLikeScheduler,
+        item_scheduler: ItemScheduler,
     ) -> ContCert:
         return observer.notify(
             init_on_success(
                 item=state.p_default_scheduler,
                 item_scheduler=state.p_item_scheduler, 
-                trampoline=trampoline,
             )
         )
 

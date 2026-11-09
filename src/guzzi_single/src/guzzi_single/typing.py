@@ -4,18 +4,20 @@ from .single_tree.notifications import (
     OnSuccess,
     OnError,
 )
-from .single_tree.base_subscribe_args import BaseSubscribeArgs
-from .single_tree.base_state import BaseState
 from .single_tree.observer import Observer
-from .single.single import TypedSingle as Single
+from .single_tree.state import State
+from .single.single import (
+    TypedSingle as Single,
+    Single as TypedSingle,
+)
 
 __all__ = [
     "Notification",
     "OnSuccess",
     "OnError",
-    "BaseState",
-    "BaseSubscribeArgs",
     "Observer",
     "Single",
+    "TypedSingle",
     "Mutex",
+    "State",
 ]

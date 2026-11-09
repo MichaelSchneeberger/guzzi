@@ -2,6 +2,7 @@ from guzzi_common.error_trace import capture_error_trace
 from guzzi_common.typing import ErrorTrace
 from guzzi_contcert.atomic_contcert import init_atomic_contcert, init_empty_contcert
 from guzzi_contcert.contcert import ContCert
+from guzzi_contcert.contcert_logger import ContCertLogger
 
 
 def split(
@@ -59,3 +60,27 @@ def take(
             return result
         case _:
             return result[0], result[1]
+
+
+def take_with_error_logger(
+    cert: ContCert,
+    virtual_count: int,
+    logger: ContCertLogger,
+    total_virtual_count: int,
+    async_index: int,
+) -> tuple[ContCert, ContCert]:
+    result = take(
+        cert=cert,
+        virtual_count=virtual_count,
+    )
+    match result:
+        case (ContCert(), ContCert()):
+            return result
+
+        case ErrorTrace() as error:
+            cert = logger.error(
+                msg=error.format(),
+                virtual_count=total_virtual_count,
+                async_index=async_index,
+            )
+            return take_with_error_logger(cert, virtual_count, logger, total_virtual_count, async_index)

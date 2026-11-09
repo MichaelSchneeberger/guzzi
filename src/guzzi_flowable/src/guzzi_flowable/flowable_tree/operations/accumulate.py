@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from logging import Logger
 from typing import Callable, override
 
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
+
 from guzzi_contcert.typing import ContCert
 
 from guzzi_flowable.flowable_tree.notifications import (
@@ -14,12 +16,10 @@ from guzzi_flowable.flowable_tree.notifications import (
     OnError,
     init_on_error,
 )
-from guzzi_flowable.flowable_tree.base_state import BaseState
-from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
 from guzzi_flowable.flowable_tree.observer import Observer
-from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import FlowableNode, SingleChildFlowableNode
-from guzzi_lambdatrace import capture_lambda_frame, format_lambda_trace
+from guzzi_lambdatrace import capture_lambda_frame
 from guzzi_lambdatrace.typing import LambdaFrame, LambdaTrace
 
 
@@ -52,7 +52,6 @@ class AccumulateObserver[U, V, E](Observer[U, E]):
 
                     n_notification = init_on_error(
                         exception=exception,
-                        trampoline=notification.p_trampoline,
                         item_scheduler=notification.p_item_scheduler,
                     )
 

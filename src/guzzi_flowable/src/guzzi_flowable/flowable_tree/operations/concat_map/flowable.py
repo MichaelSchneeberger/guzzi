@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from guzzi_flowable.state import State
 from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
-from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import FlowableNode, SingleChildFlowableNode
 from guzzi_flowable.flowable_tree.operations.concatmap.states import ActiveState
 from guzzi_flowable.flowable_tree.operations.concatmap.state_transitions import ToStateTransition

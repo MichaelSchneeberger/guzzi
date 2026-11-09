@@ -1,11 +1,11 @@
 from dataclasses import dataclass
 from typing import Never, override
 
-from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs, ItemScheduler
 
 
 from guzzi_contcert.typing import ContCert
-from guzzi_scheduler.typing import LoopLikeScheduler, Trampoline
+from guzzi_scheduler.typing import Trampoline
 
 from guzzi_single.single_tree.notifications import init_on_success
 from guzzi_single.single_tree.observer import Observer
@@ -30,14 +30,12 @@ class GetTrampoline[S: BaseState, A: BaseSubscribeArgs](SingleLeave[S, A, Trampo
         state: S,
         observer: Observer[Trampoline, E],
         args: A,
-        trampoline: Trampoline,
-        item_scheduler: LoopLikeScheduler,
+        item_scheduler: ItemScheduler,
     ) -> ContCert:
         return observer.notify(
             init_on_success(
-                item=trampoline,
+                item=item_scheduler.trampoline,
                 item_scheduler=state.p_item_scheduler,
-                trampoline=trampoline,
             )
         )
 

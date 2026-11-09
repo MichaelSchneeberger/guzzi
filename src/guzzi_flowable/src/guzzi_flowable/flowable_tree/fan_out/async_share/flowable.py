@@ -19,7 +19,7 @@ from guzzi_flowable.flowable_tree.fan_out.async_share.subject import (
     HotSubject,
     AsyncShareSubscribeArgs,
 )
-from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.node import FlowableNode, SingleChildFlowableNode
 from guzzi_flowable.flowable_tree.fan_out.async_share.shared_memory import AsyncShareSharedMemory
 from guzzi_flowable.flowable_tree.fan_out.async_share.observer import AsyncShareObserver

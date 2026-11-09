@@ -16,7 +16,7 @@ from guzzi_single.single_tree.fan_out.task.subject import TaskSubject
 from guzzi_single.single_tree.fan_out.task.subscribe_args import TaskCompositeSubscribeArgs
 from guzzi_single.single_tree.node import SingleChildSingleNode, SingleNode
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 
 
 

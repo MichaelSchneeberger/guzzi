@@ -5,19 +5,15 @@ from typing import override
 
 from guzzi_contcert.typing import ContCert
 
+from guzzi_flowable.flowable_tree.fan_in.merge.state_machine import on_completed_transition, on_error_transition, on_next_transition
+from guzzi_flowable.flowable_tree.fan_out.share.state_machine import on_next_and_complete_transition
 from guzzi_flowable.flowable_tree.notifications import Notification, OnCompleted, OnError, OnNext, OnNextAndComplete, init_on_completed, init_on_error, init_on_next, init_on_next_and_complete
 from guzzi_flowable.flowable_tree.fan_in.merge.request_observer import MergeRequestObserver
-from guzzi_flowable.flowable_tree.fan_in.merge.states import (
+from guzzi_flowable.flowable_tree.fan_in.merge.state_machine import (
     ActiveState,
     CompletedState,
-    ErrorState,
+    UnexpectedState,
     StopContinuationState,
-)
-from guzzi_flowable.flowable_tree.fan_in.merge.state_transitions import (
-    OnCompletedTransition,
-    OnErrorTransition,
-    OnNextTransition,
-    OnNextAndCompleteTransition,
 )
 from guzzi_flowable.flowable_tree.fan_in.merge.shared_memory import MergeSharedMemory, OnCompletedMergeNotification, OnNextMergeNotification, OnNextAndCompleteMergeNotification
 from guzzi_flowable.flowable_tree.observer import Observer
@@ -43,16 +39,11 @@ class MergeObserver[U, E](Observer[U, E]):
                     )
                 )
 
-                transition = OnNextTransition(
-                    id=self.id,
-                    child=None,  # type: ignore  # pyright: ignore[reportArgumentType]
-                )
+                with self.shared.state_lock:
+                    n_state = on_next_transition(state=self.shared.state, id=self.id)
+                    self.shared.state = n_state
 
-                with self.shared.transition_lock:
-                    transition.child = self.shared.transition
-                    self.shared.transition = transition
-
-                match transition.get_state():
+                match n_state:
                     case ActiveState(
                         received_ids=received_ids,
                     ):
@@ -61,7 +52,6 @@ class MergeObserver[U, E](Observer[U, E]):
                             cert = self.shared.downstream.notify(
                                 init_on_next(
                                     item=notification.p_item,
-                                    trampoline=notification.p_trampoline,
                                     item_scheduler=notification.p_item_scheduler,
                                     observer=MergeRequestObserver(
                                         shared=self.shared,
@@ -80,7 +70,7 @@ class MergeObserver[U, E](Observer[U, E]):
                         cert = self.shared.certs[index]
                         return cert
 
-                    case ErrorState(msg):
+                    case UnexpectedState(msg):
                         raise Exception(msg)
 
             case OnNextAndComplete():
@@ -91,16 +81,13 @@ class MergeObserver[U, E](Observer[U, E]):
                     )
                 )
 
-                transition = OnNextAndCompleteTransition(
-                    id=self.id,
-                    child=None,  # type: ignore  # pyright: ignore[reportArgumentType]
-                )
+                with self.shared.state_lock:
+                    n_state = on_next_and_complete_transition(
+                        state=self.shared.state, id=self.id
+                    )
+                    self.shared.state = n_state
 
-                with self.shared.transition_lock:
-                    transition.child = self.shared.transition
-                    self.shared.transition = transition
-
-                match transition.get_state():
+                match n_state:
                     case ActiveState(
                         received_ids=received_ids,
                     ):
@@ -109,7 +96,6 @@ class MergeObserver[U, E](Observer[U, E]):
                             cert = self.shared.downstream.notify(
                                 init_on_next(
                                     item=notification.p_item,
-                                    trampoline=notification.p_trampoline,
                                     item_scheduler=notification.p_item_scheduler,
                                     observer=MergeRequestObserver(
                                         shared=self.shared,
@@ -131,28 +117,24 @@ class MergeObserver[U, E](Observer[U, E]):
                         cert = self.shared.downstream.notify(
                             init_on_next_and_complete(
                                 item=notification.p_item,
-                                trampoline=notification.p_trampoline,
                                 item_scheduler=notification.p_item_scheduler,
                             )
                         )
                         return cert
 
-                    case ErrorState(msg):
+                    case UnexpectedState(msg):
                         raise Exception(msg)
 
             case OnCompleted():
                 self.shared.notifications.append(OnCompletedMergeNotification())
 
-                transition = OnCompletedTransition(
-                    child=None,  # pyright: ignore[reportArgumentType]
-                    id=self.id,
-                )
+                with self.shared.state_lock:
+                    n_state = on_completed_transition(
+                        state=self.shared.state, id=self.id
+                    )
+                    self.shared.state = n_state
 
-                with self.shared.transition_lock:
-                    transition.child = self.shared.transition
-                    self.shared.transition = transition
-
-                match transition.get_state():
+                match n_state:
                     case ActiveState():
                         with self.shared.certs_lock:
                             cert = self.shared.certs.pop()
@@ -164,25 +146,19 @@ class MergeObserver[U, E](Observer[U, E]):
                     case CompletedState():
                         return self.shared.downstream.notify(
                             init_on_completed(
-                                trampoline=notification.p_trampoline,
                                 item_scheduler=notification.p_item_scheduler,
                             )
                         )
 
-                    case ErrorState(msg):
+                    case UnexpectedState(msg):
                         raise Exception(msg)
 
             case OnError():
-                transition = OnErrorTransition(
-                    child=None,  # pyright: ignore[reportArgumentType]
-                    id=self.id,
-                )
+                with self.shared.state_lock:
+                    n_state = on_error_transition(state=self.shared.state, id=self.id)
+                    self.shared.state = n_state
 
-                with self.shared.transition_lock:
-                    transition.child = self.shared.transition
-                    self.shared.transition = transition
-
-                match transition.get_state():
+                match n_state:
                     case StopContinuationState(index=index):
                         return self.shared.certs[index]
 
@@ -190,11 +166,10 @@ class MergeObserver[U, E](Observer[U, E]):
                         return self.shared.downstream.notify(
                             init_on_error(
                                 exception=notification.p_exception,
-                                trampoline=notification.p_trampoline,
                                 item_scheduler=notification.p_item_scheduler,
                             )
                         )
 
-                    case ErrorState(msg):
+                    case UnexpectedState(msg):
                         raise Exception(msg)
 

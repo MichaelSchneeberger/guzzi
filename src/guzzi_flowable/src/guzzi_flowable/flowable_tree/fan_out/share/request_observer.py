@@ -3,133 +3,174 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Never, override
 
+from guzzi_common.abc import ErrorTrace
 import guzzi_contcert
-from guzzi_contcert.typing import ContCert
 import guzzi_scheduler
+from guzzi_contcert.typing import ContCert
+from guzzi_reactive_primitives.typing import ItemScheduler
 
-from guzzi_single.typing import (
-    Notification as SingleNotification,
-    Observer as SingleObserver,
-    OnSuccess as SingleOnSuccess,
-    OnError as SingleOnError,
+from guzzi_flowable.flowable_tree.request_notifications import (
+    RequestNotification,
+    init_request_next,
 )
-import guzzi_single as gs
-
+from guzzi_flowable.flowable_tree.request_observer import RequestObserver
 from guzzi_flowable.flowable_tree.notifications import init_on_next
 from guzzi_flowable.flowable_tree.observer import Observer
-from guzzi_flowable.flowable_tree.fan_out.share.states import ActiveState, ErrorState
-from guzzi_flowable.flowable_tree.fan_out.share.state_transitions import (
-    RequestTransition,
-    ToStateTransition,
+from guzzi_flowable.flowable_tree.fan_out.share.state_machine import (
+    ActiveState,
+    FirstRequestState,
+    FromBufferState,
+    UnexpectedState,
+    request_transition,
 )
 from guzzi_flowable.flowable_tree.fan_out.share.shared_memory import ShareSharedMemory
 
 
 @dataclass
-class ShareRequestObserver[U, E](SingleObserver[None, Never]):
+class ShareRequestObserver[U, E](RequestObserver):
     id: int
     downstream: Observer[U, E]
     virtual_count: int
     async_index: int
     shared: ShareSharedMemory[U, E]
-    notification: SingleNotification[None, Never] | None
+    # notification: SingleNotification[None, Never] | None
 
     @override
     def notify(
         self,
-        notification: SingleNotification[None, Never],
+        notification: RequestNotification,
     ) -> ContCert:
-        self.notification = notification
+        # self.notification = notification
 
-        match notification:
-            case SingleOnSuccess():
-                transition = RequestTransition(
-                    child=None,  # pyright: ignore[reportArgumentType]
-                    id=self.id,
+        n_state: ActiveState | UnexpectedState | None = None
+        opt_cert: ContCert | None = None
+
+        def trampoline_request() -> ContCert:
+            match opt_cert:
+                case ContCert():
+                    match n_state:
+                        case FirstRequestState():
+                            return self.shared.upstream.notify(
+                                init_request_next(
+                                    item_scheduler=notification.p_item_scheduler,
+                                )
+                            )
+
+                        case ActiveState():
+                            return opt_cert
+
+                        case UnexpectedState(msg):
+                            return self.shared.contcert_logger.error(
+                                msg=msg,
+                                virtual_count=self.shared.total_virtual_count,
+                                async_index=self.shared.async_index,
+                            )
+
+                        case _:
+                            pass
+
+                case _:
+                    pass
+
+            return self.shared.contcert_logger.error(
+                msg="Unexpected Case",
+                virtual_count=self.shared.total_virtual_count,
+                async_index=self.shared.async_index,
+            )
+
+        match notification.p_item_scheduler.trampoline.schedule(
+            guzzi_scheduler.init_task(
+                callable=trampoline_request,
+                virtual_count=self.shared.total_virtual_count,
+                async_index=self.shared.async_index,
+                cancellation=None,
+            ),
+        ):
+            case ContCert() as cert:
+                opt_cert = cert
+
+            case ErrorTrace() as error:
+                opt_cert = self.shared.contcert_logger.error(
+                    msg=error.format(),
+                    virtual_count=self.shared.total_virtual_count,
+                    async_index=self.shared.async_index,
                 )
 
-                # buffer_index = 0
+        virtual_count = self.shared.virtual_count_partition[self.id]
 
-                with self.shared.transition_lock:
-                    transition.child = self.shared.transition
-                    n_state = transition.get_state()
-                    self.shared.transition = ToStateTransition(state=n_state)
+        with self.shared.state_lock:
+            p_state = self.shared.state
+            n_state = request_transition(
+                state=p_state,
+                id=self.id,
+            )
+            self.shared.state = n_state
 
-                    # the first downstream request must acquire a continuation certificate
-                    #   strictly before the next downstream request
+            # the first downstream request must acquire a continuation certificate
+            #   strictly before the next downstream request
+            match n_state:
+                case FromBufferState():
+                    pass
+
+                case _:
                     match n_state:
-                        case ActiveState(
-                            buffer_map=buffer_map,
-                        ):
-                            buffer_index = buffer_map.mapping[self.id]
+                        case FirstRequestState():
+                            self.shared.cert = opt_cert
+                        case _:
+                            pass
 
-                            # await next upstream item
-                            if buffer_index == buffer_map.next_index:
-                                n_observers = sum(
-                                    1
-                                    for idx in buffer_map.mapping.values()
-                                    if idx == (buffer_map.next_index)
-                                )
+                    # return guzzi_contcert.take_with_error_logger(
+                    #     cert=self.shared.cert,
+                    #     virtual_count=virtual_count,
+                    #     logger=self.shared.contcert_logger,
+                    #     total_virtual_count=self.shared.total_virtual_count,
+                    #     async_index=self.shared.async_index,
+                    # ):
 
-                                # request next upstream item upstream
-                                if n_observers == 1:
+                    match guzzi_contcert.take(
+                        cert=self.shared.cert,
+                        virtual_count=virtual_count,
+                    ):
+                        case (ContCert() as cert, ContCert() as rest):
+                            self.shared.cert = rest
+                            return cert
 
-                                    def request_next(self=self) -> ContCert:
-                                        cert = self.shared.upstream.notify(
-                                            gs.init_on_success(
-                                                item=None,
-                                                trampoline=notification.p_trampoline,
-                                                item_scheduler=notification.p_item_scheduler,
-                                            )
-                                        )
-                                        return cert
+                        case ErrorTrace() as error:
+                            return self.shared.contcert_logger.error(
+                                msg=error.format(),
+                                virtual_count=self.shared.total_virtual_count,
+                                async_index=self.shared.async_index,
+                            )
 
-                                    cert = notification.p_trampoline.schedule(
-                                        guzzi_scheduler.init_task(
-                                            callable=request_next,
-                                            virtual_count=self.shared.virtual_count,
-                                            async_index=self.shared.async_index,
-                                            cancellation=None,
-                                        ),
-                                    )
-
-                                    # with self.shared.cert_lock:
-                                    self.shared.cert = cert
-
-                                cert, self.shared.cert = guzzi_contcert.take(
-                                    cert=self.shared.cert,
-                                    virtual_count=self.shared.virtual_count_partition[
-                                        self.id
-                                    ],
-                                    lambda_trace_logger=self.shared.lambda_trace_logger,
-                                )
-                                return cert
-
-                        case ErrorState(msg=msg):
-                            raise Exception(msg)
+        match n_state:
+            case FromBufferState():
+                buffer_index = n_state.buffer_map.mapping[self.id]
 
                 with self.shared.buffer_lock:
                     item = self.shared.buffer[buffer_index]
 
-                def schedule_item() -> ContCert:
+                def schedule_item(item_scheduler: ItemScheduler) -> ContCert:
                     return self.downstream.notify(
                         init_on_next(
                             item=item,
-                            trampoline=notification.p_trampoline,
-                            item_scheduler=notification.p_item_scheduler,
+                            item_scheduler=item_scheduler,
                             observer=self,
                         )
                     )
 
-                return notification.p_item_scheduler.schedule(
-                    guzzi_scheduler.init_task(
-                        callable=schedule_item,
-                        virtual_count=self.virtual_count,
-                        async_index=self.async_index,
-                        cancellation=None, # todo: complete this
-                    )
-                )
+                match notification.p_item_scheduler.schedule(
+                    callable=schedule_item,
+                    virtual_count=self.virtual_count,
+                    async_index=self.async_index,
+                    cancellation=None,  # todo: complete this
+                ):
+                    case ContCert() as cert:
+                        return cert
 
-            case SingleOnError():
-                # todo: handle error
-                raise NotImplementedError
+                    case ErrorTrace() as error:
+                        return self.shared.contcert_logger.error(
+                            msg=error.format(),
+                            virtual_count=self.shared.total_virtual_count,
+                            async_index=self.shared.async_index,
+                        )
+

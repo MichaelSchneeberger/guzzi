@@ -6,7 +6,7 @@ from typing import override
 import contcert
 from guzzi_contcert.typing import ContCert
 
-from guzzi_flowable.cancellable import CancellationState
+from guzzi_reactive_primitives.cancellable import CancellationState
 from guzzi_flowable.flowable_tree.observer import Observer
 from guzzi_flowable.flowable_tree.notifications import (
     Notification,

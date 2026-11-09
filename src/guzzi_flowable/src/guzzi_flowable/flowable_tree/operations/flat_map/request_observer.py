@@ -1,132 +1,106 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Never, override
+from typing import override
 
-import guzzi_single as gs
-from guzzi_single.typing import (
-    Notification,
-    Observer as SingleObserver,
-    OnError,
-    OnSuccess,
-)
 
-from guzzi_flowable.flowable_tree.fan_in.merge.states import (
-    ActiveState,
-    ErrorState,
-    StopContinuationState,
-)
-from guzzi_flowable.flowable_tree.fan_in.merge.state_transitions import (
-    RequestTransition,
-    ToStateTransition,
+from guzzi_flowable.flowable_tree.operations.flat_map.shared_memory import FlatMapSharedMemory
+from guzzi_flowable.flowable_tree.operations.flat_map.state_machine import RequestState, UnexpectedState, request_transition
+from guzzi_flowable.flowable_tree.request_notifications import RequestNotification, init_request_next
+from guzzi_flowable.flowable_tree.request_observer import RequestObserver
+from guzzi_flowable.flowable_tree.operations.flat_map.state_machine import (
+    CompletedState,
 )
 from guzzi_flowable.flowable_tree.notifications import (
+    OnCompleted,
+    OnNext,
+    OnNextAndComplete,
     init_on_completed,
     init_on_next,
     init_on_next_and_complete,
 )
-from guzzi_flowable.flowable_tree.fan_in.merge.shared_memory import (
-    MergeSharedMemory,
-    OnCompletedMergeNotification,
-    OnNextAndCompleteMergeNotification,
-    OnNextMergeNotification,
-)
 
 
 @dataclass
-class MergeRequestObserver[U, E](SingleObserver[None, Never]):
-    shared: MergeSharedMemory[U, E]
+class FlatMapRequestObserver[U, E](RequestObserver):
+    shared: FlatMapSharedMemory[U, E]
 
     @override
     def notify(
         self,
-        notification: Notification[None, Never],
+        notification: RequestNotification,
     ) -> ContCert:
-        match notification:
-            case OnSuccess():
-                transition = RequestTransition(
-                    child=None,  # pyright: ignore[reportArgumentType]
-                )
 
-                with self.shared.transition_lock:
-                    transition.child = self.shared.transition
-                    n_state = transition.get_state()
-                    self.shared.transition = ToStateTransition(state=n_state)
+        with self.shared.state_lock:
+            n_state = request_transition(
+                state=self.shared.state
+            )
+            self.shared.state = n_state
 
-                match n_state:
-                    case ActiveState(
-                        received_ids=received_ids,
-                    ):
-                        # Empty received notifications queue
-                        if not received_ids:
-                            match n := self.shared.notifications.pop():
-                                case OnNextMergeNotification():
-                                    cert = n.observer.notify(
-                                        gs.init_on_success(
-                                            item=None,
-                                            trampoline=notification.p_trampoline,
-                                            item_scheduler=notification.p_item_scheduler,
-                                        )
-                                    )
-                                    return cert
+        match n_state:
+            case RequestState(
+                received_ids=received_ids,
+            ):
+                upstream_notification = self.shared.notifications[n_state.id]
+                del self.shared.notifications[n_state.id]
 
-                                case _:
-                                    with self.shared.certs_lock:
-                                        cert = self.shared.certs.pop()
-                                    return cert
+                # No more received notifications
+                if not received_ids:
 
-                        else:
-                            match n := self.shared.notifications.pop():
-                                case OnNextMergeNotification(item=next_item):
-                                    cert = n.observer.notify(
-                                        gs.init_on_success(
-                                            item=None,
-                                            trampoline=notification.p_trampoline,
-                                            item_scheduler=notification.p_item_scheduler,
-                                        )
-                                    )
-                                    with self.shared.certs_lock:
-                                        self.shared.certs.append(cert)
+                    match upstream_notification:
+                        case OnNext():
+                            cert = upstream_notification.p_observer.notify(
+                                init_request_next(
+                                    item_scheduler=notification.p_item_scheduler,
+                                )
+                            )
+                            return cert
 
-                                    cert = self.shared.downstream.notify(
-                                        init_on_next(
-                                            item=next_item,
-                                            trampoline=notification.p_trampoline,
-                                            item_scheduler=notification.p_item_scheduler,
-                                            observer=MergeRequestObserver(
-                                                shared=self.shared,
-                                            ),
-                                        )
-                                    )
-                                    return cert
+                        case _:
+                            return self.shared.certs.pop()
 
-                                case OnNextAndCompleteMergeNotification(item=next_item):
-                                    cert = self.shared.downstream.notify(
-                                        init_on_next_and_complete(
-                                            item=next_item,
-                                            trampoline=notification.p_trampoline,
-                                            item_scheduler=notification.p_item_scheduler,
-                                        )
-                                    )
-                                    return cert
+                else:
+                    match upstream_notification:
+                        case OnNext():
+                            cert = upstream_notification.p_observer.notify(
+                                init_request_next(
+                                    item_scheduler=notification.p_item_scheduler,
+                                )
+                            )
+                            self.shared.certs.append(cert)
 
-                                case OnCompletedMergeNotification():
-                                    cert = self.shared.downstream.notify(
-                                        init_on_completed(
-                                            trampoline=notification.p_trampoline,
-                                            item_scheduler=notification.p_item_scheduler,
-                                        )
-                                    )
-                                    return cert
+                            cert = self.shared.downstream.notify(
+                                init_on_next(
+                                    item=upstream_notification.p_item,
+                                    item_scheduler=notification.p_item_scheduler,
+                                    observer=self,
+                                )
+                            )
+                            return cert
 
-                                case _:
-                                    raise Exception()
+                        case OnNextAndComplete():
+                            cert = self.shared.downstream.notify(
+                                init_on_next_and_complete(
+                                    item=upstream_notification.p_item,
+                                    item_scheduler=notification.p_item_scheduler,
+                                )
+                            )
+                            return cert
 
-                    case StopContinuationState(index=index):
-                        return self.shared.certs[index]
+                        case OnCompleted():
+                            cert = self.shared.downstream.notify(
+                                init_on_completed(
+                                    item_scheduler=notification.p_item_scheduler,
+                                )
+                            )
+                            return cert
 
-                    case ErrorState(msg=msg):
-                        raise Exception(msg)
+                        case _:
+                            raise Exception()
 
-            case OnError():
-                pass
+            case CompletedState(index=index):
+                return self.shared.certs[index]
+
+            case UnexpectedState(msg=msg):
+                raise Exception(msg)
+

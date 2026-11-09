@@ -1,33 +1,34 @@
-
 from dataclasses import dataclass
 from typing import Never, override
+
+from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
 
 from guzzi_contcert.typing import ContCert
 from guzzi_single.abc import (
     Observer as SingleObserver,
     SingleNode,
 )
-from guzzi_single.typing import Notification, OnError, OnSuccess
 
-from guzzi_flowable.cancellable import init_cancellation_state
-from guzzi_flowable.flowable_tree.notifications import init_on_error
-from guzzi_flowable.flowable_tree.sources.create.operations import CreateSubscribeArgs
-from guzzi_flowable.flowable_tree.base_state import BaseState
-from guzzi_flowable.flowable_tree.observer import Observer
-from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
-from guzzi_flowable.flowable_tree.subscription_result import (
+from guzzi_reactive_primitives.cancellable import init_cancellation_state
+from guzzi_reactive_primitives.subscription_result import (
     SubscriptionResult,
     init_subscription_result,
 )
-from guzzi_flowable.flowable_tree.node import FlowableNode
+from guzzi_single.typing import Notification, OnError, OnSuccess
+from guzzi_flowable.flowable_tree.notifications import init_on_error
+from guzzi_flowable.flowable_tree.sources.create.operations import (
+    CreateSingleSubscribeArgs,
+)
+from guzzi_flowable.flowable_tree.observer import Observer
+from guzzi_flowable.flowable_tree.node import FlowableLeave
 
 
 @dataclass
-class StopObserver[U, E](SingleObserver[ContCert, Never]):
+class StopObserver[U, E](SingleObserver[ContCert, E]):
     observer: Observer[U, E]
 
     @override
-    def notify(self, notification: Notification[ContCert, Never]) -> ContCert:
+    def notify(self, notification: Notification[ContCert, E]) -> ContCert:
         match notification:
             case OnSuccess():
                 return notification.p_item
@@ -36,15 +37,14 @@ class StopObserver[U, E](SingleObserver[ContCert, Never]):
                 return self.observer.notify(
                     init_on_error(
                         exception=notification.p_exception,
-                        trampoline=notification.p_trampoline,
                         item_scheduler=notification.p_item_scheduler,
                     )
                 )
 
 
 @dataclass(frozen=True)
-class Create[S: BaseState, A: BaseSubscribeArgs, U, E](FlowableNode[S, A, U, E]):
-    source: SingleNode[S, CreateSubscribeArgs[U, E], ContCert, Never]
+class Create[S: BaseState, A: BaseSubscribeArgs, U, E](FlowableLeave[S, A, U, E]):
+    source: SingleNode[S, CreateSingleSubscribeArgs[U, E], ContCert, E]
 
     @override
     def unsafe_subscribe(
@@ -55,45 +55,36 @@ class Create[S: BaseState, A: BaseSubscribeArgs, U, E](FlowableNode[S, A, U, E])
     ) -> tuple[S, SubscriptionResult]:
         cancellable = init_cancellation_state()
 
-        state, cert = self.source.subscribe(
+        state, result = self.source.subscribe(
             state=state,
             observer=StopObserver(
                 observer=observer,
             ),
-            args=CreateSubscribeArgs(
+            args=CreateSingleSubscribeArgs(
                 virtual_count=args.p_virtual_count,
                 async_index=args.p_async_index,
-                cancellation=cancellable,
                 flowable_observer=observer,
                 scheduler=args.p_scheduler,
                 lambda_stack=args.p_lambda_stack,
+                task_observers={},
+                mutexes={},
+                arg_count=0,
             ),
         )
 
         result = init_subscription_result(
             cancellable=cancellable,
-            certificate=cert,
+            certificate=result.certificate,
         )
 
         return state, result
 
-    @override
-    def discover(self, state: S) -> S:
-        return self.source.discover(state)
 
-    @override
-    def assign(
-        self,
-        state: S,
-        virtual_count: int,
-        async_index: int,
-    ) -> S:
-        return self.source.assign(state, virtual_count, async_index)
-
-
-def init_create[S: BaseState, A: BaseSubscribeArgs, U, E](
-    source: SingleNode[S, CreateSubscribeArgs[U, E], ContCert, Never],
-):
-    return Create[S, A, U, E](
-        source=source,
-    )
+class init_create[A: BaseSubscribeArgs]:
+    def __new__[S: BaseState, U, E](
+        cls,
+        source: SingleNode[S, CreateSingleSubscribeArgs[U, E], ContCert, E],
+    ):
+        return Create[S, A, U, E](
+            source=source,
+        )

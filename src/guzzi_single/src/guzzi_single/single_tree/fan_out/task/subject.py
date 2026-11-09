@@ -28,7 +28,7 @@ from guzzi_single.single_tree.fan_out.task.subscribe_args import (
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.notifications import init_on_error, init_on_success
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 
 
 @dataclass(frozen=True)

@@ -101,7 +101,7 @@ class LeaveNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
 class OneToOneNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
     @property
     @abstractmethod
-    def p_child(self) -> DiscoverAndAssignNode[S]: ...
+    def p_child(self) -> DiscoverAndAssignNode[S, A]: ...
 
     @override
     def discover(self, state: S) -> S:
@@ -111,9 +111,9 @@ class OneToOneNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], AB
     def assign(
         self,
         state: S,
-        value: DiscoverAndAssignValue,
+        value: A,
     ) -> S:
-        return self.p_child.assign(state, value=value)
+        return self.p_child.assign(state=state, value=value)
 
 
 class FanInNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
@@ -123,7 +123,7 @@ class FanInNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
 
     @property
     @abstractmethod
-    def p_children(self) -> tuple[DiscoverAndAssignNode[S], ...]: ...
+    def p_children(self) -> tuple[DiscoverAndAssignNode[S, A], ...]: ...
 
     @override
     def discover(
@@ -138,7 +138,7 @@ class FanInNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
     def assign(
         self,
         state: S,
-        value: DiscoverAndAssignValue,
+        value: A,
     ) -> S:
         for child in self.p_children:
             state = child.assign(state, value=value)
@@ -150,22 +150,26 @@ class FanOutNode[S: FanOutState, A: DiscoverAndAssignValue](
 ):
     @property
     @abstractmethod
-    def p_child(self) -> DiscoverAndAssignNode[S]: ...
+    def p_child(self) -> DiscoverAndAssignNode[S, A]: ...
+
+    @property
+    @abstractmethod
+    def p_key(self) -> Hashable: ...
 
     @override
     def discover(self, state: S) -> S:
         # copy dictionary
         n_count_map = dict(state.p_fanout_discover)
 
-        if self not in n_count_map:
-            n_count_map[self] = 1
+        if self.p_key not in n_count_map:
+            n_count_map[self.p_key] = 1
             state = state.update_fanout_discover(
                 value=n_count_map,
             )
             state = self.p_child.discover(state)
 
         else:
-            n_count_map[self] += 1
+            n_count_map[self.p_key] += 1
             state = state.update_fanout_discover(
                 value=n_count_map,
             )
@@ -176,27 +180,27 @@ class FanOutNode[S: FanOutState, A: DiscoverAndAssignValue](
     def assign(
         self,
         state: S,
-        value: DiscoverAndAssignValue,
+        value: A,
     ) -> S:
 
         n_count_map = dict(state.p_fanout_discover)
         n_assign_map = dict(state.p_fanout_assign)
 
-        n_count_map[self] -= 1
+        n_count_map[self.p_key] -= 1
 
-        if self not in n_assign_map:
+        if self.p_key not in n_assign_map:
             n_value = value
 
         else:
-            n_value = n_assign_map[self].merge(value)
+            n_value = n_assign_map[self.p_key].merge(value)
 
-        n_assign_map[self] = n_value
+        n_assign_map[self.p_key] = n_value
 
         state = state.update_fanout_assign(
             value=n_assign_map,
         )
 
-        if n_count_map[self] == 0:
+        if n_count_map[self.p_key] == 0:
             return self.p_child.assign(state, value=n_value)
 
         else:

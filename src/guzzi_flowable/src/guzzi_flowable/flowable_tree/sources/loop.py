@@ -8,11 +8,11 @@ from dataclasses import dataclass
 import guzzi_single as gs
 from guzzi_contcert.typing import ContCert
 
-from guzzi_flowable.cancellable import init_cancellation_state
+from guzzi_reactive_primitives.cancellable import init_cancellation_state
 from guzzi_flowable.state import State
 from guzzi_flowable.flowable_tree.observer import Observer
 from guzzi_flowable.flowable_tree.base_subscribe_args import BaseSubscribeArgs
-from guzzi_flowable.flowable_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 from guzzi_flowable.flowable_tree.subscription import Subscription
 from guzzi_flowable.flowable_tree.node import FlowableNode
 

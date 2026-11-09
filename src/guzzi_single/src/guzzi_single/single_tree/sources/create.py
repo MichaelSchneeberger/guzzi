@@ -11,7 +11,7 @@ from guzzi_lambdatrace.typing import LambdaTraceError
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.sources.from_error import init_from_error
-from guzzi_single.single_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 
 
 @dataclass(frozen=True)

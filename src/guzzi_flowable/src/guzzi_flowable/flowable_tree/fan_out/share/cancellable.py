@@ -1,13 +1,15 @@
 from dataclasses import dataclass
 from typing import override
 
+from guzzi_common.abc import ErrorTrace
+from guzzi_reactive_primitives.typing import ItemScheduler
+
 import guzzi_contcert as gc
 from guzzi_contcert.typing import ContCert
 
-from guzzi_flowable.cancellable import Cancellable
+from guzzi_reactive_primitives.cancellable import Cancellable
 from guzzi_flowable.flowable_tree.fan_out.share.shared_memory import ShareSharedMemory
-from guzzi_flowable.flowable_tree.fan_out.share.state_transitions import CancelTransition
-from guzzi_flowable.flowable_tree.fan_out.share.states import ActiveState, CompletedState, ErrorState
+from guzzi_flowable.flowable_tree.fan_out.share.state_machine import ActiveState, CompletedState, UnexpectedState, cancel_transition
 
 
 @dataclass
@@ -16,36 +18,46 @@ class ShareCancellation[U, E](Cancellable):
     shared: ShareSharedMemory[U, E]
 
     @override
-    def cancel(self, certificate: ContCert):
-        transition = CancelTransition(
-            child=None,  # pyright: ignore[reportArgumentType]
-            id=self.id,
-        )
+    def cancel(self, certificate: ContCert, item_scheduler: ItemScheduler):
 
-        with self.shared.transition_lock:
-            transition.child = self.shared.transition
-            self.shared.transition = transition
+        with self.shared.state_lock:
 
-            match prev_state := transition.child.get_state():
+            n_state = cancel_transition(
+                state=self.shared.state,
+                id=self.id,
+            )
+            self.shared.state = n_state
+
+            match n_state:
                 case ActiveState():
-                    index = prev_state.buffer_map.mapping[self.id]
-                    if index == prev_state.buffer_map.next_index:
+                    index = n_state.buffer_map.mapping[self.id]
+                    if index == n_state.buffer_map.next_index:
                         # with self.shared.cert_lock:
-                        self.shared.cert = gc.merge(
+                        match gc.merge(
                             (self.shared.cert, certificate),
-                            lambda_trace_logger=self.shared.lambda_trace_logger,
-                        )
+                        ):
+                            case ContCert() as cert:
+                                pass
+
+                            case ErrorTrace() as error:
+                                cert = self.shared.contcert_logger.error(
+                                    msg=error.format(),
+                                    virtual_count=self.shared.total_virtual_count,
+                                    async_index=self.shared.async_index,
+                                )
+
+                        self.shared.cert = cert
+
                 case _:
-                    raise Exception()
+                    pass
 
-
-        match transition.get_state():
+        match n_state:
             case ActiveState():
                 pass
 
             case CompletedState():
-                return self.shared.cancellable.cancel(self.shared.cert)
+                return self.shared.cancellable.cancel(self.shared.cert, item_scheduler)
 
-            case ErrorState(msg):
-                raise Exception(msg)
+            case UnexpectedState(msg):
+                pass
 

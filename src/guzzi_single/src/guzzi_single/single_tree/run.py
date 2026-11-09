@@ -1,93 +1,34 @@
-from collections.abc import Coroutine
+from dataclasses import dataclass
 import logging
 from logging import Logger
-from typing import Generator, cast, override
+from typing import override
 
-from guzzi_reactive_primitives import init_item_scheduler
-from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs
-
+from guzzi_common import init_err, init_ok
+from guzzi_common.typing import Result
+from guzzi_lambdatrace import capture_lambda_frame, init_empty_lambda_trace
+from guzzi_lambdatrace.typing import LambdaTrace
 from guzzi_contcert import init_contcert_logger
 from guzzi_contcert.errors import ErrorTrace
 from guzzi_contcert.typing import ContCert
+from guzzi_reactive_primitives import init_item_scheduler
 
-from guzzi_lambdatrace import capture_lambda_frame, init_empty_lambda_trace
-from guzzi_lambdatrace.typing import LambdaTrace
-import guzzi_scheduler as gs
-
+from guzzi_scheduler import init_contained_event_loop_scheduler, init_task, init_trampoline
 from guzzi_single.single_tree.notifications import Notification, OnError, OnSuccess
 from guzzi_single.single_tree.node import SingleNode
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.state import StateImpl
-from guzzi_single.single_tree.subscribe_args import SubscribeArgsImpl
+from guzzi_single.single_tree.state import State, StateImpl
+from guzzi_single.single_tree.subscribe_args import SubscribeArgs, SubscribeArgsImpl
 
 
-# def convert_async[R](
-#     coro: Coroutine[R, None, None],
-# ) -> R:
-#     """Event loop/runner that executes a coroutine containing StateMonad computations."""
-#
-#     # iterator = coro.__await__()
-#
-#     iterator = cast(
-#         Generator[R, None, None],
-#         coro.__await__(),
-#     )
-#
-#     monad: R = iterator.send(None)
-#
-#     def fn(val_to_send):
-#         try:
-#             # print(iterator)
-#             monad = iterator.send(val_to_send)
-#
-#         except StopIteration as exc:
-#             # The coroutine hit a 'return' statement
-#             final_monad = exc.value
-#             return final_monad
-#
-#         # @wraps(monad.flat_map)(coro)
-#         return monad.flat_map(fn)
-#
-#     return monad.flat_map(fn)
+type S = State
+type A = SubscribeArgs
 
-
-# def run_async[U, E](
-#     coro: Coroutine[None, None, SingleNode[BaseState, BaseSubscribeArgs, U, E]],
-#     async_index: int | None = None,
-#     error_logger: Logger | None = None,
-# ) -> U | E:
-#     # single_source = convert_async(source)
-#
-#     iterator = coro.__await__()
-#
-#     monad = iterator.send(None)
-#
-#     def fn(val_to_send):
-#         try:
-#             # print(iterator)
-#             monad = iterator.send(val_to_send)
-#
-#         except StopIteration as exc:
-#             # The coroutine hit a 'return' statement
-#             final_monad = exc.value
-#             return final_monad
-#
-#         # @wraps(monad.flat_map)(coro)
-#         return monad.flat_map(fn)
-#
-#     return run(
-#         source=monad.flat_map(fn),
-#         async_index=async_index,
-#         error_logger=error_logger,
-#     )
-
-
-def run[S: BaseState, A: BaseSubscribeArgs, U, E](
+def run[U, E](
     source: SingleNode[S, A, U, E],
     async_index: int | None = None,
     error_logger: Logger | None = None,
     lambda_stack: LambdaTrace | None = None,
-) -> U | E:
+) -> Result[U, E]:
 
     if lambda_stack is None:
         lambda_stack = init_empty_lambda_trace()
@@ -101,26 +42,26 @@ def run[S: BaseState, A: BaseSubscribeArgs, U, E](
         error_logger.setLevel(logging.DEBUG)
     contcert_logger = init_contcert_logger(error_logger)
 
-    scheduler = gs.init_contained_event_loop_scheduler(
+    scheduler = init_contained_event_loop_scheduler(
         error_logger=error_logger,
         async_index=async_index,
     )
-    trampoline = gs.init_trampoline(error_logger=error_logger)
+    trampoline = init_trampoline(error_logger=error_logger)
 
     virtual_count = 1
 
-    received_item: list[U] = []
-    received_exception: list[E] = []
-
+    @dataclass()
     class MainObserver(Observer[U, E]):
+        result: Result[U, E] | None
+
         @override
         def notify(self, notification: Notification[U, E]) -> ContCert:
             match notification:
                 case OnSuccess():
-                    received_item.append(notification.p_item)
+                    self.result = init_ok(notification.p_item)
 
                 case OnError():
-                    received_exception.append(notification.p_exception)
+                    self.result = init_err(notification.p_exception)
 
             match scheduler.stop():
                 case None:
@@ -140,6 +81,9 @@ def run[S: BaseState, A: BaseSubscribeArgs, U, E](
                         async_index=async_index,
                     )
 
+    main_observer = MainObserver(
+        result=None,
+    )
 
     state = StateImpl(
         contcert_logger=contcert_logger,
@@ -159,25 +103,22 @@ def run[S: BaseState, A: BaseSubscribeArgs, U, E](
     args = SubscribeArgsImpl(
         virtual_count=virtual_count,
         async_index=async_index,
-        lambda_stack=lambda_stack, 
+        lambda_stack=lambda_stack,
         scheduler=scheduler,
         task_observers={},
         mutexes={},
-        # task_counter=0,
         arg_count=0,
     )
 
     state = source.discover(state)
-    state = source.assign(
-        state, args
-    )
+    state = source.assign(state, args)
 
     def scheduler_callable():
 
         def trampoline_callable() -> ContCert:
             _, result = source.subscribe(
                 state=state,
-                observer=MainObserver(),
+                observer=main_observer,
                 args=args,
             )
 
@@ -193,6 +134,7 @@ def run[S: BaseState, A: BaseSubscribeArgs, U, E](
         match trampoline.run(task=task):
             case ContCert() as cert:
                 return cert
+
             case ErrorTrace() as error:
                 return contcert_logger.error(
                     msg=error.format(),
@@ -200,7 +142,7 @@ def run[S: BaseState, A: BaseSubscribeArgs, U, E](
                     async_index=async_index,
                 )
 
-    task = gs.init_task(
+    task = init_task(
         callable=scheduler_callable,
         virtual_count=virtual_count,
         async_index=async_index,
@@ -211,7 +153,9 @@ def run[S: BaseState, A: BaseSubscribeArgs, U, E](
         task=task,
     )
 
-    if received_exception:
-        return received_exception[0]
+    match main_observer.result:
+        case None:
+            raise Exception("Not good")
 
-    return received_item[0]
+        case _:
+            return main_observer.result

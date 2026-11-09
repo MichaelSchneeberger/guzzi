@@ -14,11 +14,12 @@ from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs, ItemS
 from guzzi_reactive_primitives.cancellable import init_cancellation_state
 
 from guzzi_single.single_tree.observer import Observer
-from guzzi_single.single_tree.subscription_result import (
+from guzzi_reactive_primitives.subscription_result import (
     SubscriptionResult,
     init_subscription_result,
 )
 
+A = TypeVar("A", contravariant=True)
 
 E = TypeVar("E", contravariant=True)
 
@@ -34,7 +35,9 @@ class SingleNode[S, A: DiscoverAndAssignValue, U, E](DiscoverAndAssignNode[S, A]
 
 
 class SingleLeave[S: BaseState, A: BaseSubscribeArgs, U, E](
-    SingleNode[S, A, U, E], LeaveNode[S, A], ABC
+    SingleNode[S, A, U, E],
+    LeaveNode[S, A],
+    ABC,
 ):
     @abstractmethod
     def _subscribe(
@@ -84,19 +87,6 @@ class SingleLeave[S: BaseState, A: BaseSubscribeArgs, U, E](
             cancellable=cancellation,
         )
 
-    # @override
-    # def discover(self, state: S) -> S:
-    #     return state
-    #
-    # @override
-    # def assign(
-    #     self,
-    #     state: S,
-    #     virtual_count: int,
-    #     async_index: int,
-    # ) -> S:
-    #     return state
-
 
 class SingleChildSingleNode[S, A: DiscoverAndAssignValue, U, V, E0, E1](
     SingleNode[S, A, V, E1], OneToOneNode[S, A], ABC
@@ -105,22 +95,6 @@ class SingleChildSingleNode[S, A: DiscoverAndAssignValue, U, V, E0, E1](
     Represents a continuation monad node with a single child.
     """
 
-    # @property
-    # @abstractmethod
-    # def p_child(self) -> SingleNode[S, A, U, E0]: ...
-
-    # @override
-    # def discover(self, state: S) -> S:
-    #     return self.p_child.discover(state)
-    #
-    # @override
-    # def assign(
-    #     self,
-    #     state: S,
-    #     virtual_count: int,
-    #     async_index: int,
-    # ) -> S:
-    #     return self.p_child.assign(state, virtual_count, async_index)
 
 
 class MultiChildrenSingleNode[S, A: DiscoverAndAssignValue, U, V, E](
@@ -131,27 +105,3 @@ class MultiChildrenSingleNode[S, A: DiscoverAndAssignValue, U, V, E](
     """
     Represents a state monad node with two children.
     """
-
-    # @property
-    # @abstractmethod
-    # def p_children(self) -> tuple[SingleNode[S, A, U, E], ...]: ...
-
-    # @override
-    # def discover(
-    #     self,
-    #     state: S,
-    # ) -> S:
-    #     for child in self.p_children:
-    #         state = child.discover(state)
-    #     return state
-    #
-    # @override
-    # def assign(
-    #     self,
-    #     state: S,
-    #     virtual_count: int,
-    #     async_index: int,
-    # ) -> S:
-    #     for child in self.p_children:
-    #         state = child.assign(state, virtual_count, async_index)
-    #     return state

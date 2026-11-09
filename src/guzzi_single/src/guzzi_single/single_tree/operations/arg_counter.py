@@ -13,7 +13,7 @@ from guzzi_single.single_tree.node import SingleChildSingleNode, SingleNode
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.sources.from_error import init_from_error
 from guzzi_single.single_tree.sources.from_value import init_from_value
-from guzzi_single.single_tree.subscription_result import SubscriptionResult
+from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 
 from abc import ABC, abstractmethod
 from dataclasses import replace

@@ -7,6 +7,7 @@ from typing import Never, override
 
 from guzzi_common.abc import ErrorTrace
 from guzzi_reactive_primitives import schedule_item
+from guzzi_reactive_primitives.abc import LeaveNode
 from guzzi_reactive_primitives.typing import BaseState, BaseSubscribeArgs, ItemScheduler
 
 from guzzi_contcert.typing import ContCert
@@ -22,7 +23,7 @@ from guzzi_reactive_primitives.cancellable import init_cancellation_state
 from guzzi_single.single_tree.notifications import init_on_success
 from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.node import SingleNode
-from guzzi_single.single_tree.subscription_result import (
+from guzzi_reactive_primitives.subscription_result import (
     SubscriptionResult,
     init_subscription_result,
 )
@@ -33,28 +34,13 @@ type E = Never
 
 @dataclass(frozen=True)
 class ScheduleBase[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
-    SingleNode[S, A, U, E], ABC
+    SingleNode[S, A, U, E], LeaveNode[S, A], ABC
 ):
     @abstractmethod
     def _get_scheduler(self, default_scheduler: Scheduler) -> U: ...
 
     @abstractmethod
     def _schedule(self, task: Task, scheduler: U) -> ContCert | ErrorTrace: ...
-
-    """ Implement abstract methods from SingleNode """
-
-    @override
-    def discover(self, state: S) -> S:
-        return state
-
-    @override
-    def assign(
-        self,
-        state: S,
-        virtual_count: int,
-        async_index: int,
-    ) -> S:
-        return state
 
     """ Implement abstract methods from SingleLeave """
 
@@ -85,7 +71,9 @@ class ScheduleBase[S: BaseState, A: BaseSubscribeArgs, U: InstantScheduler](
                         pass
 
                     case _:
-                        n_scheduler = gs.init_trampoline(error_logger=state.p_error_logger)
+                        n_scheduler = gs.init_trampoline(
+                            error_logger=state.p_error_logger
+                        )
 
                 return schedule_item(
                     scheduler=n_scheduler,

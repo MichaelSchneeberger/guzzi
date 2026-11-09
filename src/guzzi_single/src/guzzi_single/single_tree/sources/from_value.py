@@ -9,8 +9,8 @@ from guzzi_single.single_tree.observer import Observer
 from guzzi_single.single_tree.node import SingleLeave
 
 
-# type E = Never
-type E = LambdaTraceError
+type E = Never
+# type E = LambdaTraceError
 
 
 @dataclass(frozen=True)

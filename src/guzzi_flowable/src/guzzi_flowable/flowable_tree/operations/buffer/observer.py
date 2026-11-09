@@ -11,7 +11,7 @@ from guzzi_single.typing import (
     ContCert,
 )
 
-from guzzi_flowable.cancellable import Cancellable, CancellationState
+from guzzi_reactive_primitives.cancellable import Cancellable, CancellationState
 from guzzi_flowable.flowable_tree.observer import Observer
 from guzzi_flowable.flowable_tree.operations.buffer.states import (
     CancelLoopState,

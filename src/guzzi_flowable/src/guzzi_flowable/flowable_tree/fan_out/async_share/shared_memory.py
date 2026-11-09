@@ -9,7 +9,7 @@ from typing import Never
 from guzzi_contcert.typing import AsyncIndexTranslation, ContCert
 from guzzi_single.typing import Observer as SingleObserver
 
-from guzzi_flowable.cancellable import Cancellable
+from guzzi_reactive_primitives.cancellable import Cancellable
 from guzzi_flowable.flowable_tree.fan_out.async_share.state_transitions import (
     ShareStateTransition,
 )

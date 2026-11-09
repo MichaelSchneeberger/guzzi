@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
-from typing import Never, override
+from typing import override
+
+from guzzi_reactive_primitives.typing import ItemScheduler
 
 from guzzi_flowable.flowable_tree.request_observer import RequestObserver
-from guzzi_scheduler.typing import Trampoline, LoopLikeScheduler
 
 
 @dataclass
@@ -17,15 +18,11 @@ class OnNext[U](ABC):
 
     @property
     @abstractmethod
-    def p_trampoline(self) -> Trampoline: ...
+    def p_item_scheduler(self) -> ItemScheduler: ...
 
     @property
     @abstractmethod
-    def p_item_scheduler(self) -> LoopLikeScheduler: ...
-
-    @property
-    @abstractmethod
-    def p_observer(self) -> RequestObserver[None, Never]: ...
+    def p_observer(self) -> RequestObserver: ...
 
     @abstractmethod
     def update_item[V](self, item: V) -> OnNext[V]: ...
@@ -39,11 +36,7 @@ class OnNextAndComplete[U](ABC):
 
     @property
     @abstractmethod
-    def p_trampoline(self) -> Trampoline: ...
-
-    @property
-    @abstractmethod
-    def p_item_scheduler(self) -> LoopLikeScheduler: ...
+    def p_item_scheduler(self) -> ItemScheduler: ...
 
     @abstractmethod
     def update_item[V](self, item: V) -> OnNextAndComplete[V]: ...
@@ -53,11 +46,7 @@ class OnNextAndComplete[U](ABC):
 class OnCompleted(ABC):
     @property
     @abstractmethod
-    def p_trampoline(self) -> Trampoline: ...
-
-    @property
-    @abstractmethod
-    def p_item_scheduler(self) -> LoopLikeScheduler: ...
+    def p_item_scheduler(self) -> ItemScheduler: ...
 
 
 @dataclass
@@ -68,11 +57,7 @@ class OnError[E](ABC):
 
     @property
     @abstractmethod
-    def p_trampoline(self) -> Trampoline: ...
-
-    @property
-    @abstractmethod
-    def p_item_scheduler(self) -> LoopLikeScheduler: ...
+    def p_item_scheduler(self) -> ItemScheduler: ...
 
 
 type Notification[U, E] = OnNext[U] | OnNextAndComplete[U] | OnCompleted | OnError[E]
@@ -81,9 +66,8 @@ type Notification[U, E] = OnNext[U] | OnNextAndComplete[U] | OnCompleted | OnErr
 @dataclass
 class OnNextImpl[U](OnNext[U]):
     item: U
-    trampoline: Trampoline
-    item_scheduler: LoopLikeScheduler
-    observer: RequestObserver[None, Never]
+    item_scheduler: ItemScheduler
+    observer: RequestObserver
 
     @property
     @override
@@ -92,17 +76,12 @@ class OnNextImpl[U](OnNext[U]):
 
     @property
     @override
-    def p_trampoline(self) -> Trampoline:
-        return self.trampoline
-
-    @property
-    @override
-    def p_item_scheduler(self) -> LoopLikeScheduler:
+    def p_item_scheduler(self) -> ItemScheduler:
         return self.item_scheduler
 
     @property
     @override
-    def p_observer(self) -> RequestObserver[None, Never]:
+    def p_observer(self) -> RequestObserver:
         return self.observer
 
     @override
@@ -112,13 +91,11 @@ class OnNextImpl[U](OnNext[U]):
 
 def init_on_next[U](
     item: U,
-    trampoline: Trampoline,
-    item_scheduler: LoopLikeScheduler,
-    observer: RequestObserver[None, Never],
+    item_scheduler: ItemScheduler,
+    observer: RequestObserver,
 ) -> OnNext[U]:
     return OnNextImpl(
         item=item,
-        trampoline=trampoline,
         item_scheduler=item_scheduler,
         observer=observer,
     )
@@ -127,8 +104,7 @@ def init_on_next[U](
 @dataclass
 class OnNextAndCompleteImpl[U](OnNextAndComplete[U]):
     item: U
-    trampoline: Trampoline
-    item_scheduler: LoopLikeScheduler
+    item_scheduler: ItemScheduler
 
     @property
     @override
@@ -137,12 +113,7 @@ class OnNextAndCompleteImpl[U](OnNextAndComplete[U]):
 
     @property
     @override
-    def p_trampoline(self) -> Trampoline:
-        return self.trampoline
-
-    @property
-    @override
-    def p_item_scheduler(self) -> LoopLikeScheduler:
+    def p_item_scheduler(self) -> ItemScheduler:
         return self.item_scheduler
 
     @override
@@ -152,38 +123,28 @@ class OnNextAndCompleteImpl[U](OnNextAndComplete[U]):
 
 def init_on_next_and_complete[U](
     item: U,
-    trampoline: Trampoline,
-    item_scheduler: LoopLikeScheduler,
+    item_scheduler: ItemScheduler,
 ) -> OnNextAndComplete[U]:
     return OnNextAndCompleteImpl(
         item=item,
-        trampoline=trampoline,
         item_scheduler=item_scheduler,
     )
 
 
 @dataclass
 class OnCompletedImpl(OnCompleted):
-    trampoline: Trampoline
-    item_scheduler: LoopLikeScheduler
+    item_scheduler: ItemScheduler
 
     @property
     @override
-    def p_trampoline(self) -> Trampoline:
-        return self.trampoline
-
-    @property
-    @override
-    def p_item_scheduler(self) -> LoopLikeScheduler:
+    def p_item_scheduler(self) -> ItemScheduler:
         return self.item_scheduler
 
 
 def init_on_completed(
-    trampoline: Trampoline,
-    item_scheduler: LoopLikeScheduler,
+    item_scheduler: ItemScheduler,
 ) -> OnCompleted:
     return OnCompletedImpl(
-        trampoline=trampoline,
         item_scheduler=item_scheduler,
     )
 
@@ -191,8 +152,7 @@ def init_on_completed(
 @dataclass
 class OnErrorImpl[E](OnError[E]):
     exception: E
-    trampoline: Trampoline
-    item_scheduler: LoopLikeScheduler
+    item_scheduler: ItemScheduler
 
     @property
     @override
@@ -201,23 +161,16 @@ class OnErrorImpl[E](OnError[E]):
 
     @property
     @override
-    def p_trampoline(self) -> Trampoline:
-        return self.trampoline
-
-    @property
-    @override
-    def p_item_scheduler(self) -> LoopLikeScheduler:
+    def p_item_scheduler(self) -> ItemScheduler:
         return self.item_scheduler
 
 
 def init_on_error[E](
     exception: E,
-    trampoline: Trampoline,
-    item_scheduler: LoopLikeScheduler,
+    item_scheduler: ItemScheduler,
 ) -> OnError[E]:
     return OnErrorImpl(
         exception=exception,
-        trampoline=trampoline,
         item_scheduler=item_scheduler,
     )
 
