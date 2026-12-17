@@ -5,20 +5,30 @@ requires-python = ">=3.14"
 dependencies = [
   "guzzi_do",
   "guzzi_single",
+  "guzzi_flowable",
+  "guzzi_multicast",
 ]
 
 [tool.uv.sources]
 guzzi_do = { workspace = true }
 guzzi_single = { workspace = true }
+guzzi_flowable = { workspace = true }
+guzzi_multicast = { workspace = true }
+guzzi_flowable_multicast = { workspace = true }
 
 [tool.uv.workspace]
 members = [
+    "src/guzzi_common",
     "src/guzzi_lambdatrace",
     "src/guzzi_do",
     "src/guzzi_contcert",
     "src/guzzi_scheduler",
+    "src/guzzi_reactive_primitives",
     "src/guzzi_single",
     "src/guzzi_observable",
     "src/guzzi_flowable",
+    "src/guzzi_multicast",
+    "src/guzzi_flowable_multicast",
+    "src/guzzi_primitives",
 ]
 

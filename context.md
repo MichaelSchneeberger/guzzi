@@ -1,9 +1,13 @@
-*Guzzi* (named after the Italian motocycle) is a Python project that implements the reactive observable pattern. It builds upon and improves reactive paradigms (such
- as RxPy) to make execution practically more reliable, deterministic, and developer-friendly.
+*Guzzi* (named after the Italian motocycle) is a Python project that implements the reactive observable pattern.
+It builds upon and improves reactive paradigms (such as RxPy) to make execution more:
+
+* reliable - silent stalls are eliminated through a runtime continuation certification mechanism; violation are logged without stopping the operation
+* deterministic - states are strictly passed through the subscription mechansim, rendering observables as stateless blueprints
+* user-friendly - raised exceptions are furnished with additional composition stack information, making it easier to debug complex reactive pipelines
 
 # Foundations
 
- An observable can be thought of as a tree structure that is traversed by calling `subscribe`.
+ An observable can be thought of as a tree structure that is traversed when calling `subscribe`.
  For example, the `zip` observable traverses its upstream observables by calling `subscribe` on each upstream branch.
  A source observable represents a leaf in this tree.
  An observable *terminates* if it either completes or errors.
@@ -13,9 +17,11 @@
 The project contains three Python packages:
 
 * guzzi_do - introduces a function decorator the nests flat_map calls through the yield instruction.
+* guzzi_common - common data structures
 * guzzi_lambdastack - Utilities to record not just the function stack leading to an exception but also stack leading to the creation of the lambda function whose execution raises the exception.
 * guzzi_contcert - Implements Continuation Certificates to prevent silent pipeline stalls.
 * guzzi_scheduler - The package contains the schedulers, on which the observables run 
+* guzzi_reactive_primitives - Contains datastructures that are used by guzzi_single, guzzi_observable and guzzi_flowable
 * guzzi_single - A monadic primitive representing a stream that emits exactly one item (similar to a Promise or Future). This framework is used for the `create` operator and for implementing backpressure in flowables.
 * guzzi_observable - The package implements push-based observables.
 * guzzi_flowable - The package implements pull-based observables called `Flowables`.
@@ -377,7 +383,7 @@ After subscription, `init` removes the dynamic list.
 Hence, the hot subject can only be used inside observables that are located in a child node of the observable tree.
 
 The following example illustrates the use of a `HotSubject`.
-The `HotSubject` can only be subscribed after it is initialize using the `init` operator, defining the moment where it becomes "hot".
+The `HotSubject` can only be subscribed after it is initialize using the `init_and_connect` operator, defining the moment where it becomes "hot".
 In this example, the subject is synchronously subscribed between item "1" and "2", resulting in that `tab` operator printing "2".
 
 
@@ -390,6 +396,36 @@ import guzzi_observable as go
 def run_hot_subject(hot_subject):
     yield from go.on_next(1)
 
+    # subscribes to the hot subject
+    # prints "2"
+    yield from go.run(hot_subject.tab(print))
+
+    yield from gs.sleep(1.2)
+    return go.on_next_and_complete(2)
+
+
+@do()
+def init_stream():
+    hot_subject = yield from go.init_hot_subject()
+
+    return go.create(run_hot_subject(hot_subject)).init_and_connect(hot_subject)
+
+source = go.create(init_stream())
+
+# return [1]
+result = guzzi.run(source) 
+```
+
+```python
+import guzzi_sinlge as gs
+import guzzi_observable as go
+
+
+@do()
+def run_hot_subject(hot_subject):
+    yield from go.on_next(1)
+
+    # subscribes to the hot subject
     # prints "2"
     yield from go.run(hot_subject.tab(print))
 
@@ -606,9 +642,10 @@ hot_subject = go.init_hot_subject()
 
 # go.range(3) is subscribed with asnyc_index == 1
 source = go.range(3).connect(hot_subject).merge(
-    
+
     ## hot_subject is subscribed with async_index == 0
-    go.range(hot_subject).flatten(),
+    go.single(hot_subject).flatten(),
+
 ).init(hot_subject)
 
 # Subscribes source with async_index == 0
@@ -649,7 +686,7 @@ guzzi.run(shared.zip(shared))
 To ensure correct index numbers, the observable tree is traverse twice before traversing it when subscribing.
 
 1. Discovery traversal - Find how many times the share observable is subscribed
-2. Assignment traversal - Preassign the `virtual_count` and `sync_index` for every `share` observable, such that the correct indices are progagated upstream when the first observer subscribes.
+2. Assignment traversal - Preassign the `virtual_count` and `async_index` for every `share` observable, such that the correct indices are progagated upstream when the first observer subscribes. The `virtual_count` is set to the sum of the upstream `virtual_count` values, whereas the `async_index` is set to the largest upstream `async_index` value.
 
 ```python
 import guzzi_sinlge as gs
@@ -668,17 +705,194 @@ source = shared.connect(hot_subject).merge(
 result = go.run(source) 
 ```
 
-## Cancellation
+#### ContCert Logging
 
-Send down ContCert that allows upstream obserable nodes to stop the continuation.
+##### The Problem: Finding the origin of a broken Execution
+
+Every scheduler in Guzzi verifies that a task returns a valid continuation certificate (ContCert). If a task returns an invalid, already-consumed, or otherwise inconsistent certificate, the scheduler raises an error
+
+Unfortunately, the point where this verification fails is rarely the place where the actual bug was introduced. In practice, the scheduler only discovers that the execution chain has already been broken.
+
+A conventional traceback therefore provides limited information. It typically points to:
+
+* the scheduler that detected the invalid certificate,
+* not the code that created the certificate,
+* nor the code that created the task that returned it.
+
+For complex reactive pipelines, this makes continuation leaks difficult to diagnose.
+
+##### Solution: Coomposition-Aware Certificate Tracebacks
+
+To make continuation-related failures easier to debug, every continuation certificate records its origin.
+
+Whenever a certificate is created, Guzzi captures the current stack summary. Likewise, every scheduled task stores the stack summary corresponding to where the task itself was created.
+
+If a scheduler later detects an invalid continuation certificate, the logger combines all available information into a single diagnostic report containing three independent stack traces:
+
+Certificate creation – where the continuation certificate originated.
+Task creation – where the task that returned the certificate was scheduled.
+Verification failure – where the scheduler detected that the returned certificate was invalid.
+
+This is analogous to the Lambda Trace mechanism described earlier. Lambda Trace connects an execution failure back to the code that composed the observable pipeline, whereas ContCert Logging connects a continuation failure back to the code that created both the certificate and the task responsible for returning it.
+
+The following example illustrates this behavior.
+
+```python
+import logging
+from guzzi_contcert import capture_stack_summary
+from guzzi_contcert.errors import ErrorTrace
+import guzzi_scheduler as gs
+
+error_logger = logging.getLogger()
+
+s = gs.init_contained_trampoline(error_logger=error_logger, async_index=0)
+
+def callable():
+    match cert := s.acquire_certificate(
+        virtual_count=1,
+    ):
+        case ErrorTrace():
+            raise Exception("Unexpected Error")
+        case _:
+            pass
+
+    # Force the consumption of the Continuation Certificate by calling the `consume` method.
+    # This will result in error when returning the consumed certificate back to the scheduler.
+    _ = cert.consume(
+        virtual_count=1, async_index=0,
+        stack=capture_stack_summary(),
+    )
+
+    return cert
+
+
+task = gs.init_task(
+    callable=callable,
+    virtual_count=1,
+    async_index=0,
+    cancellation=None,
+)
+
+_ = s.run(
+    task,
+)
+```
+The scheduler detects that the returned certificate has already been consumed and logs the following diagnostic report.
+
+```
+ContCert Traceback (creation -> failure):
+
+ContCert created at:
+  File "/home/mike/workspace/python/guzzi/src/guzzi_scheduler/examples/trampoline.py", line 39
+    _ = s.run(
+  File "/home/mike/workspace/python/guzzi/src/guzzi_scheduler/src/guzzi_scheduler/schedulers/trampoline.py", line 149
+    cert = self.schedule(
+  File "/home/mike/workspace/python/guzzi/src/guzzi_scheduler/src/guzzi_scheduler/schedulers/trampoline.py", line 85
+    return gc.init_atomic_contcert(
+
+Exception raise after returning from task:
+  File "/home/mike/workspace/python/guzzi/src/guzzi_scheduler/examples/trampoline.py", line 32
+    task = gs.init_task(
+
+Exception raised at:
+  File "/home/mike/workspace/python/guzzi/src/guzzi_scheduler/examples/trampoline.py", line 39
+    _ = s.run(
+  File "/home/mike/workspace/python/guzzi/src/guzzi_scheduler/src/guzzi_scheduler/schedulers/trampoline.py", line 157
+    self._loop()
+  File "/home/mike/workspace/python/guzzi/src/guzzi_scheduler/src/guzzi_scheduler/schedulers/trampoline.py", line 58
+    match result := self._execute_task(next_task):
+  File "/home/mike/workspace/python/guzzi/src/guzzi_scheduler/src/guzzi_scheduler/instant_scheduler.py", line 38
+    return cont_cert.consume(
+
+The certificate has already been verified.
+```
+
+Instead of merely indicating where the scheduler discovered the problem, the report reconstructs the complete lifecycle of the continuation certificate—from its creation, through the task that propagated it, to the point where the invalid state was detected.
+
+This significantly reduces the effort required to debug continuation leaks, especially in deeply nested reactive pipelines where the code creating a certificate, the code returning it, and the scheduler verifying it may all be separated by many layers of abstraction.
+
+
+## Cancellation Mechanism
+
+There are two concellation concepts implemented in guzzi; `Cancellation` for the schedulers and `Cancellable` for sinlges, observables, and flowables.
+A Cancellation is shared object that holds the information if a task is cancelled.
+A Cancellable is an object that can be called to cancel a task.
+
+### Cancellation
+
+The `Cancellation` interface is defined in @src/guzzi_scheduler/src/guzzi_scheduler/cancellation.py:
+
+```python
+class Cancellation(ABC):
+    """Used to cancel a task scheduled on a rxscheduler."""
+
+    @abstractmethod
+    def is_cancelled(self) -> ContCert | None: ...
+```
+
+### Cancellable
+
+For Singles, Observables and Flowables, the cancellation must be implemented in form of a `cancel` method.
+
+The upstream obserable nodes stop the continuation by using the provided ContCert object.
+
+```python
+class Cancellable(ABC):
+    @abstractmethod
+    def cancel(self, certificate: ContCert):
+        ...
+```
+
+<!-- ## Notification -->
+<!---->
+<!-- The classes OnNext, OnCompleted and OnError are derived from a Notification base class. -->
+
+
+## Flatmap
+
+The flat_map operator subscribes to each observable received from the upstream observable.
+
+The following `from_` source emits two Observables which get flattened into a single Observable using `flat_map`:
+
+```python
+guzzi_observable.from_([
+    guzzi_observable.single(1),
+    guzzi_observable.single(2),
+]).flat_map(lambda v: v)
+```
+
+The state used for subscribing to the inner Observable is derived from the state object provided to the subscribe function of the flat_map observable:
+
+* item_scheduler is updated with the notification's item_scheduler 
+* the share observers dictionary is emptied
 
 
 ## Mulcasting
 
+### Problem: Flatten initializes a new State object
 
 
 
-# Guzzi Single versus asnycio
+Shared observables does not propagate through the `flat_map` operator, because the state objects that contains the shared observers is reinitialized for each received item.
+
+The following example assumes a shared source `source` that emits sharable inner observables:
+
+```python
+# observable emitting sharable observables
+source = ...
+
+first = source.flat_map(lambda v: v)
+second = source.flat_map(lambda v: v)
+
+first.zip(second)
+```
+
+However, because the state object is reinitialized for each items send by `source`, inner observables are not shared.
+This has the consequence that zip operation receives items for two distinct subscribed observables.
+
+
+
+# Guzzi Single versus asyncio
 
 ## From asyncio to guzzi_single
 
@@ -688,63 +902,122 @@ Claim: Async functions can be written using Guzzi Singles with the do notation
 |-|-
 | async def | @do() def
 | await | yield from
+| `asyncio.Future` / `Task` | `Single[S, A, U, E]` |
 
 ### Example
 
-The following async code
+The following `asyncio` code:
 
 ``` python
-import sleep from asnycio
+from asyncio import sleep
 
 async def compute_value() -> int: ...
 
 async def delay_computation():
-    await sleep(10)
-    return await compute_value()
+    await sleep(1)
+    result = await compute_value()
+    await sleep(1)
+    return result
+
+source = delay_computation()
 ```
 
-translates to the following code using guzzi_single
+translates to `guzzi_single` as follows:
 
 
 ```python
 from guzzi_do import do
-import sleep from guzzi_single
+from guzzi_single import sleep, from_
 from guzzi_single.typing import Single
 
 def compute_value() -> Single[State, SubscribeArgs, int, Exception]: ...
 
 @do()
 def delay_computation():
-    yield from sleep(10)
-    return compute_value()
+    yield from sleep(1)
+    result = yield from compute_value()
+    yield from sleep(1)
+    return from_(result)
+
+source = delay_computation()
 ```
 
-Under the hood, await statement are substituded by flat_map function calls.
+Under the hood, yield from expressions inside @do() decorated functions are transformed into chained .flat_map() calls.
 
-## From guzzi_single to asyncio
+```python
+from guzzi_do import do
+from guzzi_single import sleep
+from guzzi_single.typing import Single
 
-Beside the ability to await a future value (like in function `compute_value`), guzzi_single provides another functionality:
-The subscription mechanism enables inversion of control.
-This is not directly achievable with asyncio framework.
+def compute_value() -> Single[State, SubscribeArgs, int, Exception]: ...
+
+source = sleep(1).flat_map(
+    lambda _: compute_value().flat_map(
+        lambda result: sleep(1).flat_map(
+            lambda _: from_(result),
+        ),
+    ),
+)
+```
+Note that all operations in `delay_computation` are contained inside the function provided to the `flat_map` operation.
+
+
+```python
+source = sleep(1).flat_map(...)
+
+# 
+mapped = source.map(lambda v: v+1)
+```
+
+## Inversion of Control
+
+Beyond standard sequential awaiting, guzzi_single allows the continuation of an asynchronous computation to be injected later through the subscription mechanism.
 
 ```python
 from guzzi_single import from_, run
 
-# define the source first
-source = from_(0)
+# 1. Define source blueprint
+source = from_value(10)
 
-# later by another part of the program
-# inject the continuation of computation naturally through operators like map
-mapped = source.map(lambda v: v+1)
+# 2. Compose additional stages later
+mapped = source.map(lambda v: v + 1)
 ```
+
+The source does not decide what happens after producing its value.
+Instead, downstream operators (map, flat_map, etc.) contribute their own continuation, which is wired together only when the pipeline is subscribed.
+Each operator contributes a continuation without modifying the upstream computation, allowing independent pipeline stages to be composed declaratively rather than by manually threading callbacks or higher-order coroutines through the code.
+
+In traditional asyncio, achieving similar extensibility typically requires passing the continuation explicitly as a callback or wrapping the computation in a higher-order coroutine:
 
 ```python
+async def apply_pipeline(then_cb):
+    # Apply some computation
+    source_val = await ...
 
-async def from_zero(then):
-    source = 0
-
-    mapped = await then(source)
-    return mapped
+    # Eager imperative execution
+    await then_cb(source_val)
 ```
 
+With guzzi_single, this inversion of control is built into the abstraction.
 
+The analogy, however, only holds when the callback is invoked as the final step of the coroutine.
+If the callback participates in computing the coroutine's return value, it becomes part of the coroutine's semantics rather than an externally supplied continuation.
+
+```python
+async def apply_pipeline(then_cb):
+    source_val = await ...
+
+    # The callback determines the coroutine's result.
+    return await then_cb(source_val)
+```
+
+In this version, the coroutine's result depends on the callback itself.
+The callback is no longer merely a continuation attached to the computation—it becomes an integral part of the computation.
+Consequently, there is no direct correspondence to a `guzzi_single` source, whose responsibility is only to produce a value while leaving downstream processing to the subscribed pipeline.
+
+
+## Traceback Comparison
+
+# Todo
+
+- `subscribe` should not be called, `run` should be called once
