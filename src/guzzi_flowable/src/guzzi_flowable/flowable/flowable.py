@@ -13,6 +13,8 @@ from guzzi_flowable.flowable_tree.operations.flat_map.flowable import init_flat_
 from guzzi_flowable.flowable_tree.state import State
 from guzzi_flowable.flowable_tree.subscribe_args import SubscribeArgs
 
+type DefaultTypedFlowable[U, E] = Flowable[State, SubscribeArgs, U, E]
+
 
 class Flowable[S: State, A: SubscribeArgs, U, E](
     SingleChildFlowableNode[S, A, U, U, E],

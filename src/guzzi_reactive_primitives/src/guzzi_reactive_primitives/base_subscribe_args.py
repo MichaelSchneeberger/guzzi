@@ -4,14 +4,14 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
 from typing import Self, override
 
-from guzzi_reactive_primitives.discover_and_assign import DiscoverAndAssignValue
+from guzzi_reactive_primitives.discover_and_assign import MergeMixin
 
 
 from guzzi_lambdatrace.typing import LambdaTrace
 from guzzi_scheduler.typing import Scheduler
 
 
-class BaseSubscribeArgs(DiscoverAndAssignValue, ABC):
+class BaseSubscribeArgs(MergeMixin, ABC):
     @property
     @abstractmethod
     def p_virtual_count(self) -> int:

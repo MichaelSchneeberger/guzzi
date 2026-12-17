@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
-from logging import Logger
 from threading import Lock
 
 from guzzi_contcert.typing import ContCert, ContCertLogger
-from guzzi_flowable.flowable_tree.request_observer import RequestObserver
 from guzzi_reactive_primitives.cancellable import Cancellable
+from guzzi_flowable.flowable_tree.request_observer import RequestObserver
 from guzzi_flowable.flowable_tree.fan_out.share.state_machine import ShareState
 
 
@@ -30,4 +29,3 @@ class ShareSharedMemory[U, E]:
 
     # lambda_trace_logger: Logger
     contcert_logger: ContCertLogger
-

@@ -3,8 +3,6 @@ from __future__ import annotations
 from abc import ABC
 from dataclasses import dataclass, replace
 
-from guzzi_contcert.typing import ContCert
-
 
 # States
 ########
@@ -49,6 +47,8 @@ class UnexpectedState(ShareState):
 
 @dataclass(frozen=True)
 class ActiveState(ShareState):
+    counter: int
+
     # Maps each downstream observer to its current location in the buffer
     buffer_map: BufferMap
 
@@ -58,9 +58,9 @@ class ActiveState(ShareState):
 
     def copy(
         self,
+        counter: int | None = None,
         buffer_map: BufferMap | None = None,
         is_completed: bool | None = None,
-        is_first_request: bool = False,
     ):
         return replace(
             self,
@@ -68,7 +68,7 @@ class ActiveState(ShareState):
             is_completed=is_completed
             if is_completed is not None
             else self.is_completed,
-            is_first_request=is_first_request,
+            counter=counter if counter is not None else self.counter,
         )
 
 
@@ -93,6 +93,7 @@ class CompletedState(ShareState):
 
 def init_transition() -> ActiveState:
     return ActiveState(
+        counter=0,
         buffer_map=BufferMap(
             mapping={0: 0},
             first_index=0,
@@ -120,7 +121,9 @@ def subscribe_transition(state: ShareState, id: int):
             return UnexpectedState(f"[Subscribe] Unknown State {state}")
 
 
-def on_next_transition(state: ShareState) -> ActiveState | CompletedState | UnexpectedState:
+def on_next_transition(
+    state: ShareState,
+) -> ActiveState | CompletedState | UnexpectedState:
     match state:
         case ActiveState(
             buffer_map=buffer_map,
@@ -139,7 +142,9 @@ def on_next_transition(state: ShareState) -> ActiveState | CompletedState | Unex
             return UnexpectedState(f"[OnNext] Unknown State {state}")
 
 
-def on_next_and_complete_transition(state: ShareState) -> ActiveState | CompletedState | UnexpectedState:
+def on_next_and_complete_transition(
+    state: ShareState,
+) -> ActiveState | CompletedState | UnexpectedState:
     match state:
         case ActiveState():
             return state.copy(
@@ -154,7 +159,9 @@ def on_next_and_complete_transition(state: ShareState) -> ActiveState | Complete
             return UnexpectedState(f"[OnNextAndComplete] Unknown State {state}")
 
 
-def on_completed_transition(state: ShareState) -> ActiveState | CompletedState | UnexpectedState:
+def on_completed_transition(
+    state: ShareState,
+) -> ActiveState | CompletedState | UnexpectedState:
     match state:
         case ActiveState():
             return state.copy(is_completed=True)
@@ -167,7 +174,9 @@ def on_completed_transition(state: ShareState) -> ActiveState | CompletedState |
             return UnexpectedState(f"[OnCompleted] Unknown State {state}")
 
 
-def on_error_transition(state: ShareState) -> ActiveState | CompletedState | UnexpectedState:
+def on_error_transition(
+    state: ShareState,
+) -> ActiveState | CompletedState | UnexpectedState:
     match state:
         case ActiveState():
             return state.copy(is_completed=True)
@@ -235,7 +244,9 @@ def request_transition(state: ShareState, id: int) -> ActiveState | UnexpectedSt
             return UnexpectedState(f"[Request] Unknown State {state}")
 
 
-def cancel_transition(state: ShareState, id: int) -> ActiveState | CompletedState | UnexpectedState:
+def cancel_transition(
+    state: ShareState, id: int
+) -> ActiveState | CompletedState | UnexpectedState:
     match state:
         case ActiveState(buffer_map=buffer_map):
             # if buffer_map is empty, cancel upstream observable

@@ -1,26 +1,32 @@
 from abc import ABC, abstractmethod
-from logging import Logger
+from typing import Callable
 
-from guzzi_common.error_trace import capture_error_trace
-from guzzi_common.typing import ErrorTrace
+from guzzi_common.typing import ErrorTrace, StackSummary
 
 from guzzi_contcert import capture_contcert_error_trace
 from guzzi_contcert.abc import ContCertErrorTrace
 from guzzi_contcert.typing import ContCert
+from guzzi_scheduler.cancellation import Cancellation
 from guzzi_scheduler.error_trace import capture_task_error_trace
 from guzzi_scheduler.task import Task
 
 
 class InstantScheduler(ABC):
-    # @property
-    # @abstractmethod
-    # def p_error_logger(self) -> Logger: ...
-
     @abstractmethod
     def schedule(
         self,
         task: Task,
     ) -> ContCert | ErrorTrace: ...
+
+    # @abstractmethod
+    # def single_shot(
+    #     self,
+    #     callable: Callable[[], None],
+    #     virtual_count: int,
+    #     async_index: int,
+    #     stack: StackSummary,
+    #     cancellation: Cancellation | None = None,
+    # ) -> None: ...
 
     def _execute_task(
         self,

@@ -6,7 +6,7 @@ from typing import override
 from guzzi_contcert.typing import ContCert
 
 from guzzi_flowable.flowable_tree.fan_in.merge.state_machine import on_completed_transition, on_error_transition, on_next_transition
-from guzzi_flowable.flowable_tree.fan_out.share.state_machine import on_next_and_complete_transition
+from guzzi_multicast.flowable_tree.share.state_machine import on_next_and_complete_transition
 from guzzi_flowable.flowable_tree.notifications import Notification, OnCompleted, OnError, OnNext, OnNextAndComplete, init_on_completed, init_on_error, init_on_next, init_on_next_and_complete
 from guzzi_flowable.flowable_tree.fan_in.merge.request_observer import MergeRequestObserver
 from guzzi_flowable.flowable_tree.fan_in.merge.state_machine import (

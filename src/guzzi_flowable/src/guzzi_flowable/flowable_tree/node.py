@@ -5,7 +5,7 @@ from typing import TypeVar, override
 
 from guzzi_reactive_primitives.abc import (
     DiscoverAndAssignNode,
-    DiscoverAndAssignValue,
+    MergeMixin,
     LeaveNode,
     OneToOneNode,
 )
@@ -24,7 +24,7 @@ A = TypeVar("A", contravariant=True)
 E = TypeVar("E", contravariant=True)
 
 
-class FlowableNode[S, A: DiscoverAndAssignValue, U, E](
+class FlowableNode[S, A: MergeMixin, U, E](
     DiscoverAndAssignNode[S, A], ABC
 ):
     @abstractmethod
@@ -39,14 +39,14 @@ class FlowableNode[S, A: DiscoverAndAssignValue, U, E](
         """
 
 
-class FlowableLeave[S, A: DiscoverAndAssignValue, U, E](
+class FlowableLeave[S, A: MergeMixin, U, E](
     FlowableNode[S, A, U, E],
     LeaveNode[S, A],
     ABC,
 ): ...
 
 
-class SingleChildFlowableNode[S, A: DiscoverAndAssignValue, U, V, E](
+class SingleChildFlowableNode[S, A: MergeMixin, U, V, E](
     FlowableNode[S, A, V, E],
     OneToOneNode[S, A],
     ABC,
@@ -61,7 +61,7 @@ class SingleChildFlowableNode[S, A: DiscoverAndAssignValue, U, V, E](
     def p_child(self) -> FlowableNode[S, A, V, E]: ...
 
 
-class MultiChildrenFlowableNode[S, A: DiscoverAndAssignValue, U, V, E](
+class MultiChildrenFlowableNode[S, A: MergeMixin, U, V, E](
     FlowableNode[S, A, V, E],
     FanInNode[S, A],
     ABC,
@@ -71,7 +71,7 @@ class MultiChildrenFlowableNode[S, A: DiscoverAndAssignValue, U, V, E](
     """
 
 
-class TwoChildrenFlowableNode[S, A: DiscoverAndAssignValue, L, R, V, E](
+class TwoChildrenFlowableNode[S, A: MergeMixin, L, R, V, E](
     MultiChildrenFlowableNode[S, A, L | R, V, E],
     ABC,
 ):

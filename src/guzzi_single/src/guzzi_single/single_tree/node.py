@@ -5,7 +5,7 @@ from guzzi_common.typing import ErrorTrace
 from guzzi_contcert.typing import ContCert
 from guzzi_reactive_primitives.abc import (
     DiscoverAndAssignNode,
-    DiscoverAndAssignValue,
+    MergeMixin,
     LeaveNode,
     OneToOneNode,
 )
@@ -24,7 +24,7 @@ A = TypeVar("A", contravariant=True)
 E = TypeVar("E", contravariant=True)
 
 
-class SingleNode[S, A: DiscoverAndAssignValue, U, E](DiscoverAndAssignNode[S, A], ABC):
+class SingleNode[S, A: MergeMixin, U, E](DiscoverAndAssignNode[S, A], ABC):
     @abstractmethod
     def subscribe(
         self,
@@ -88,7 +88,7 @@ class SingleLeave[S: BaseState, A: BaseSubscribeArgs, U, E](
         )
 
 
-class SingleChildSingleNode[S, A: DiscoverAndAssignValue, U, V, E0, E1](
+class SingleChildSingleNode[S, A: MergeMixin, U, V, E0, E1](
     SingleNode[S, A, V, E1], OneToOneNode[S, A], ABC
 ):
     """
@@ -97,7 +97,7 @@ class SingleChildSingleNode[S, A: DiscoverAndAssignValue, U, V, E0, E1](
 
 
 
-class MultiChildrenSingleNode[S, A: DiscoverAndAssignValue, U, V, E](
+class MultiChildrenSingleNode[S, A: MergeMixin, U, V, E](
     SingleNode[S, A, V, E],
     FanInNode[S, A],
     ABC,

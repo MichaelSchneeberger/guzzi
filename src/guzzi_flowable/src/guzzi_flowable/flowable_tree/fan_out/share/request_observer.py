@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Never, override
+from typing import override
 
 from guzzi_common.abc import ErrorTrace
 import guzzi_contcert
@@ -173,4 +173,3 @@ class ShareRequestObserver[U, E](RequestObserver):
                             virtual_count=self.shared.total_virtual_count,
                             async_index=self.shared.async_index,
                         )
-

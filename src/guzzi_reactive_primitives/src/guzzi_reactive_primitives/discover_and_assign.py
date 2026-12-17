@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from typing import Self, override
 
 
-class DiscoverAndAssignValue(ABC):
+class MergeMixin(ABC):
     @abstractmethod
     def merge(
         self,
@@ -12,7 +12,8 @@ class DiscoverAndAssignValue(ABC):
     ) -> Self: ...
 
 
-class DiscoverAndAssignNode[S, A: DiscoverAndAssignValue](ABC):
+class PreTreeTraversalMixin[S, A](ABC):
+
     @abstractmethod
     def discover(self, state: S) -> S: ...
 
@@ -35,7 +36,7 @@ class FanOutState(ABC):
     @abstractmethod
     def p_fanout_assign(
         self,
-    ) -> dict[Hashable, DiscoverAndAssignValue]: ...
+    ) -> dict[Hashable, MergeMixin]: ...
 
     @abstractmethod
     def update_fanout_discover(
@@ -46,14 +47,14 @@ class FanOutState(ABC):
     @abstractmethod
     def update_fanout_assign(
         self,
-        value: dict[Hashable, DiscoverAndAssignValue],
+        value: dict[Hashable, MergeMixin],
     ) -> Self: ...
 
 
 @dataclass(frozen=True)
 class FanOutStateImpl(FanOutState):
     discover: dict[Hashable, int]
-    assign: dict[Hashable, DiscoverAndAssignValue]
+    assign: dict[Hashable, MergeMixin]
 
     @property
     @override
@@ -66,7 +67,7 @@ class FanOutStateImpl(FanOutState):
     @override
     def p_fanout_assign(
         self,
-    ) -> dict[Hashable, DiscoverAndAssignValue]:
+    ) -> dict[Hashable, MergeMixin]:
         return self.assign
 
     @override
@@ -79,12 +80,12 @@ class FanOutStateImpl(FanOutState):
     @override
     def update_fanout_assign(
         self,
-        value: dict[Hashable, DiscoverAndAssignValue],
+        value: dict[Hashable, MergeMixin],
     ) -> Self:
         return replace(self, assign=value)
 
 
-class LeaveNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
+class LeaveNode[S, A](PreTreeTraversalMixin[S, A], ABC):
     @override
     def discover(self, state: S) -> S:
         return state
@@ -93,15 +94,15 @@ class LeaveNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
     def assign(
         self,
         state: S,
-        value: DiscoverAndAssignValue,
+        value: A,
     ) -> S:
         return state
 
 
-class OneToOneNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
+class OneToOneNode[S, A](PreTreeTraversalMixin[S, A], ABC):
     @property
     @abstractmethod
-    def p_child(self) -> DiscoverAndAssignNode[S, A]: ...
+    def p_child(self) -> PreTreeTraversalMixin[S, A]: ...
 
     @override
     def discover(self, state: S) -> S:
@@ -116,14 +117,14 @@ class OneToOneNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], AB
         return self.p_child.assign(state=state, value=value)
 
 
-class FanInNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
+class FanInNode[S, A](PreTreeTraversalMixin[S, A], ABC):
     """
     Represents a state monad node with two children.
     """
 
     @property
     @abstractmethod
-    def p_children(self) -> tuple[DiscoverAndAssignNode[S, A], ...]: ...
+    def p_children(self) -> tuple[PreTreeTraversalMixin[S, A], ...]: ...
 
     @override
     def discover(
@@ -145,12 +146,12 @@ class FanInNode[S, A: DiscoverAndAssignValue](DiscoverAndAssignNode[S, A], ABC):
         return state
 
 
-class FanOutNode[S: FanOutState, A: DiscoverAndAssignValue](
-    DiscoverAndAssignNode[S, A], ABC
+class FanOutNode[S: FanOutState, A: MergeMixin](
+    PreTreeTraversalMixin[S, A], ABC
 ):
     @property
     @abstractmethod
-    def p_child(self) -> DiscoverAndAssignNode[S, A]: ...
+    def p_child(self) -> PreTreeTraversalMixin[S, A]: ...
 
     @property
     @abstractmethod

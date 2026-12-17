@@ -61,7 +61,7 @@ class BaseStateImpl(BaseState):
         return self.contcert_logger
 
     @override
-    def derive_state(
+    def create_new(
         self,
         item_scheduler: ItemScheduler,
     ) -> Self:

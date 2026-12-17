@@ -6,6 +6,10 @@ from dataclasses import dataclass, replace
 from guzzi_contcert.typing import ContCert
 
 
+# States
+########
+
+
 @dataclass(frozen=True)
 class BufferMap:
     # Maps each downstream to its current buffer item
@@ -70,6 +74,6 @@ class CompletedState(ShareState):
     pass
 
 
-@dataclass(frozen=True, slots=True)
-class StopContinuationState(ShareState):
-    index: int
+# @dataclass(frozen=True, slots=True)
+# class StopContinuationState(ShareState):
+#     index: int

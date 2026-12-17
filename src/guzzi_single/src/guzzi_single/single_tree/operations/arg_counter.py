@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import override
 
 from guzzi_common.error_trace import capture_error_trace
-from guzzi_reactive_primitives.abc import DiscoverAndAssignValue, LeaveNode
+from guzzi_reactive_primitives.abc import MergeMixin, LeaveNode
 
 
 from guzzi_single.errors import UnexpectedError
@@ -22,7 +22,7 @@ from typing import Self
 from guzzi_reactive_primitives.base_subscribe_args import BaseSubscribeArgs
 
 
-class ArgCounterSubscribeArgs(DiscoverAndAssignValue, ABC):
+class ArgCounterSubscribeArgs(MergeMixin, ABC):
     @property
     @abstractmethod
     def p_arg_count(

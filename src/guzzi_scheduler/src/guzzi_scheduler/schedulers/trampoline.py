@@ -5,14 +5,15 @@ from collections import deque
 from dataclasses import dataclass
 from logging import Logger
 from threading import Lock
-from typing import override
+from typing import Callable, override
 
 from guzzi_common.error_trace import capture_error_trace
-from guzzi_common.typing import ErrorTrace
+from guzzi_common.typing import ErrorTrace, StackSummary
 
 import guzzi_contcert as gc
 from guzzi_contcert.contcert import ContCert
 
+from guzzi_scheduler.cancellation import Cancellation
 from guzzi_scheduler.contcert_provider import ContCertProvider
 from guzzi_scheduler.loop_like_scheduler import LoopLikeScheduler
 from guzzi_scheduler.task import Task
@@ -75,6 +76,35 @@ class TrampolineSchedulerBase(LoopLikeScheduler, ABC):
                         return error
                     else:
                         self.error_logger.error(error.format())
+
+
+    # @override
+    # def single_shot(
+    #     self,
+    #     callable: Callable[[], None],
+    #     virtual_count: int,
+    #     async_index: int,
+    #     stack: StackSummary,
+    #     cancellation: Cancellation | None = None,
+    # ) -> None:
+    #     with self.state_lock:
+    #         match self.state:
+    #             case Active(n_deque=n_deque):
+    #                 self.state = Active(n_deque=n_deque + 1)
+    #
+    #             case Initial():
+    #                 error_msg = "The scheduler has not been started."
+    #                 return capture_error_trace(error_msg)
+    #
+    #             case Terminated():
+    #                 error_msg = "The scheduler has already been terminated."
+    #                 return capture_error_trace(error_msg)
+    #
+    #             case _:
+    #                 error_msg = f"Unexpected State {self.state}."
+    #                 return capture_error_trace(error_msg)
+    #
+    #     self.deque.append(task)
 
     @override
     def schedule(

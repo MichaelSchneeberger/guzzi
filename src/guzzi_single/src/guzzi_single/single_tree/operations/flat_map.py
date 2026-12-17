@@ -17,18 +17,18 @@ from guzzi_single.single_tree.node import SingleChildSingleNode, SingleNode
 from guzzi_single.single_tree.observer import Observer
 from guzzi_reactive_primitives.subscription_result import SubscriptionResult
 
-type Err[E] = E | LambdaTraceError
+type E3[E] = E | LambdaTraceError
 
 
 @dataclass(frozen=True)
-class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer[U, E0]):
-    observer: Observer[V, Err[E0 | E1]]
-    func: Callable[[U], SingleNode[S, A, V, E0 | E1]]
+class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U1, U2, E1, E2](Observer[U1, E1]):
+    downstream: Observer[U2, E3[E1 | E2]]
+    func: Callable[[U1], SingleNode[S, A, U2, E2]]
     state: S
     args: A
 
     @override
-    def notify(self, notification: Notification[U, E0]) -> ContCert:
+    def notify(self, notification: Notification[U1, E1]) -> ContCert:
         match notification:
             case OnSuccess():
                 # apply mapping function
@@ -44,7 +44,7 @@ class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer
                         exception=error,
                         item_scheduler=notification.p_item_scheduler,
                     )
-                    return self.observer.notify(n_notification)
+                    return self.downstream.notify(n_notification)
 
                 state = self.state.derive_state(
                     item_scheduler=notification.p_item_scheduler,
@@ -61,7 +61,7 @@ class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer
 
                     state, result = inner.subscribe(
                         state=state,
-                        observer=self.observer,
+                        observer=self.downstream,
                         args=self.args,
                     )
 
@@ -78,15 +78,15 @@ class FlatMapObserver[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](Observer
                         exception=error,
                         item_scheduler=notification.p_item_scheduler,
                     )
-                    return self.observer.notify(n_notification)
+                    return self.downstream.notify(n_notification)
 
             case OnError():
-                return self.observer.notify(notification)
+                return self.downstream.notify(notification)
 
 
 @dataclass(frozen=True)
 class FlatMap[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](
-    SingleChildSingleNode[S, A, U, V, E0, Err[E1]]
+    SingleChildSingleNode[S, A, U, V, E0, E3[E1]]
 ):
     child: SingleNode[S, A, U, E0]
     func: Callable[[U], SingleNode[S, A, V, E1]]
@@ -102,13 +102,13 @@ class FlatMap[S: BaseState, A: BaseSubscribeArgs, U, V, E0, E1](
     def subscribe(
         self,
         state: S,
-        observer: Observer[V, Err[E1]],
+        observer: Observer[V, E3[E1]],
         args: A,
     ) -> tuple[S, SubscriptionResult]:
         return self.child.subscribe(
             state=state,
             observer=FlatMapObserver(
-                observer=observer,
+                downstream=observer,
                 func=self.func,
                 state=state,
                 args=args.update_basics(
