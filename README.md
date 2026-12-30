@@ -67,58 +67,6 @@ A failure inside `flat_map` is often far removed from the line that composed it.
 
 ---
 
-## Architecture
-
-```mermaid
-flowchart TB
-    subgraph user["User code"]
-        DO["@do() AST rewriter<br/>guzzi_do"]
-    end
-
-    subgraph streams["Stream trees (stateless blueprints)"]
-        SINGLE["Single<br/>exactly one item<br/>guzzi_single"]
-        FLOW["Flowable<br/>pull / backpressure<br/>guzzi_flowable"]
-        OBS["Observable (in progress)<br/>push<br/>guzzi_observable"]
-        MC["Multicast (in progress)<br/>guzzi_multicast<br/>guzzi_flowable_multicast"]
-    end
-
-    subgraph runtime["Execution runtime"]
-        PRIM["BaseState / BaseSubscribeArgs<br/>item_scheduler · discover & assign<br/>guzzi_reactive_primitives"]
-        SCHED["Trampoline · ContainedTrampoline<br/>EventLoop · VirtualTime<br/>guzzi_scheduler"]
-        CERT["Continuation Certificates<br/>atomic / composite · AsyncIndexTranslator<br/>guzzi_contcert"]
-        TRACE["LambdaTrace · StackSummary · ErrorTrace<br/>guzzi_lambdatrace · guzzi_common"]
-    end
-
-    DO --> SINGLE & FLOW
-    SINGLE & FLOW --> PRIM
-    OBS & MC -.-> PRIM
-    PRIM --> SCHED
-    SCHED <--> CERT
-    SCHED & CERT & PRIM -. diagnostics .-> TRACE
-```
-
-### Execution model
-
-```
-run(source)
-  │
-  ├─ build ContainedEventLoopScheduler + Trampoline + item_scheduler  (in State)
-  ├─ discover(state)   ── traverse tree: count share / subject subscriptions
-  ├─ assign(state, args) ── precompute virtual_count & async_index per node
-  │
-  └─ schedule root task on event loop:
-       └─ trampoline task:
-            └─ Subscription Phase: source.unsafe_subscribe(state, observer, args)
-                 └─ returns (State, SubscriptionResult(certificate=quarantined ContCert))
-       └─ Emission Phase: item_scheduler runs tasks that pass notifications downstream
-            ├─ Flowable: on_next requests the next item (pull / backpressure)
-            └─ termination (on_completed / on_error) releases the quarantined certificate
-```
-
-`run` returns a `Result[list[U], E]` (`Ok` or `Err` from `guzzi_common.abc`) for Flowables, and `Result[U, E]` for Singles.
-
----
-
 ## Quick start
 
 The snippets below mirror the API examples in `src/*/examples/`.
